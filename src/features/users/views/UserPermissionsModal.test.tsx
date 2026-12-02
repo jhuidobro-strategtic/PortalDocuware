@@ -26,5 +26,17 @@ test.each([false, true])("guarda la autorización individual al cambiar solo el 
   expect((close as HTMLInputElement).checked).toBe(!authorized);
   fireEvent.click(screen.getByRole("button", { name: "Guardar permisos" }));
   await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ permissions: [], can_manage_protected_operations: !authorized });
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ permissions: [], can_manage_protected_operations: !authorized, can_close_expedients: false });
+});
+
+test('autoriza únicamente cerrar sin activar eliminación ni reapertura', async () => {
+  fetchMock.mockResolvedValue({ok:true,json:async()=>({name:'Usuario',role:{name:'GESTOR DE DOCUMENTOS',full_access:false,permissions:[]},permissions,extra_permissions:[],can_manage_protected_operations:false,can_close_expedients:false})});
+  const saved=jest.fn();render(<UserPermissionsModal userId={10} onClose={jest.fn()} onSaved={saved} />);
+  fireEvent.click(await screen.findByRole('checkbox',{name:'Autorizar solo cierre de expedientes'}));
+  expect(screen.getByRole('checkbox',{name:/^Cerrar /})).toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/^Reabrir /})).not.toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/^Eliminar /})).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button',{name:'Guardar permisos'}));
+  await waitFor(()=>expect(saved).toHaveBeenCalled());
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({permissions:[],can_manage_protected_operations:false,can_close_expedients:true});
 });

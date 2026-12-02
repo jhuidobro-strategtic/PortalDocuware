@@ -11,6 +11,7 @@ interface UserPermissions {
   extra_permissions: string[];
   fixed_permissions?: string[];
   can_manage_protected_operations?: boolean;
+  can_close_expedients?: boolean;
 }
 
 export default function UserPermissionsModal({ userId, onClose, onSaved }: {
@@ -22,11 +23,12 @@ export default function UserPermissionsModal({ userId, onClose, onSaved }: {
   const [record, setRecord] = useState<UserPermissions>();
   const [selection, setSelection] = useState<string[]>([]);
   const [protectedAuthorization, setProtectedAuthorization] = useState(false);
+  const [closeAuthorization, setCloseAuthorization] = useState(false);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const dirty = !!record && (Boolean(record.can_manage_protected_operations) !== protectedAuthorization || record.extra_permissions.length !== selection.length ||
+  const dirty = !!record && (Boolean(record.can_close_expedients) !== closeAuthorization || Boolean(record.can_manage_protected_operations) !== protectedAuthorization || record.extra_permissions.length !== selection.length ||
     record.extra_permissions.some((permission) => !selection.includes(permission)));
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export default function UserPermissionsModal({ userId, onClose, onSaved }: {
       setRecord(data);
       setSelection(data.extra_permissions);
       setProtectedAuthorization(Boolean(data.can_manage_protected_operations));
+      setCloseAuthorization(Boolean(data.can_close_expedients));
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure.message); });
     return () => controller.abort();
   }, [url, attempt]);
@@ -55,7 +58,7 @@ export default function UserPermissionsModal({ userId, onClose, onSaved }: {
     try {
       const response = await fetch(url, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ permissions: selection, can_manage_protected_operations: protectedAuthorization }),
+        body: JSON.stringify({ permissions: selection, can_manage_protected_operations: protectedAuthorization, can_close_expedients: closeAuthorization }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "No se pudieron guardar los permisos individuales.");
@@ -85,6 +88,8 @@ export default function UserPermissionsModal({ userId, onClose, onSaved }: {
         <p className="text-muted">Rol actual · {roleName(record.role.name)}</p>
         {record.role.full_access ? <p>Esta cuenta ya tiene acceso completo.</p> : <>
           <p>Los permisos del rol ya están habilitados. Selecciona las facultades adicionales para esta cuenta.</p>
+          <div className="border rounded p-3 mb-3"><label className="d-flex align-items-center gap-2 mb-2"><Input type="checkbox" checked={closeAuthorization || protectedAuthorization} disabled={saving || protectedAuthorization} onChange={event => setCloseAuthorization(event.target.checked)} /><span className="fw-semibold">Autorizar solo cierre de expedientes</span></label>
+            <p className="text-muted mb-0">Permite cerrar sin habilitar reapertura ni eliminación. El Administrador puede gestionar esta autorización desde Usuarios.</p></div>
           <div className="border rounded bg-light p-3 mb-3">
             <label className="d-flex align-items-start gap-2 mb-2" htmlFor="protected-operations-authorization">
               <Input id="protected-operations-authorization" type="checkbox" checked={protectedAuthorization} disabled={saving}
@@ -103,7 +108,7 @@ export default function UserPermissionsModal({ userId, onClose, onSaved }: {
                 const inherited = record.role.permissions.includes(key);
                 const checked = selection.includes(key);
                 const protectedPermission = isProtectedPermission(key);
-                const fixed = protectedPermission && protectedAuthorization;
+                const fixed = protectedPermission && (protectedAuthorization || (key === 'expedients.close' && closeAuthorization));
                 return <label key={key} className="access-roles-permission">
                   <Input type="checkbox" checked={Boolean(fixed || inherited || checked)} disabled={protectedPermission || (inherited && !checked)}
                     onChange={(event) => {

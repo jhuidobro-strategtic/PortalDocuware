@@ -29,6 +29,8 @@ import FloatingAlerts from "../../../components/common/FloatingAlerts";
 import type { FloatingAlertItem } from "../../../components/common/FloatingAlerts";
 import TableActionsMenu from "../../../components/common/TableActionsMenu";
 import UserPermissionsModal from "./UserPermissionsModal";
+import ExpedientClosurePermissions from "./ExpedientClosurePermissions";
+import { hasPermission } from "../../../helpers/portal-access";
 import { buildApiUrl } from "../../../helpers/api-url";
 import { downloadBlob } from "../../../helpers/download-blob";
 import LogoDocuware from "../../../assets/images/LogoDocuware.png";
@@ -1102,4 +1104,6 @@ const UsersPage = () => {
   );
 };
 
-export default UsersPage;
+export default function UsersAccessPage() {
+  return hasPermission('access.manage') ? <UsersPage /> : <ExpedientClosurePermissions />;
+}

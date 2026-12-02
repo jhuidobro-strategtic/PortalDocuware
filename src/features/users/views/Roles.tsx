@@ -6,7 +6,7 @@ import { modules, permissionLabel, roleName, searchable, isProtectedPermission }
 import { buildApiUrl } from "../../../helpers/api-url";
 
 interface Role { id: number; name: string; full_access: boolean; permissions: string[] }
-interface PermissionSnapshot { permissions?: string[]; can_manage_protected_operations?: boolean; }
+interface PermissionSnapshot { permissions?: string[]; can_manage_protected_operations?: boolean; can_close_expedients?: boolean; }
 interface History { id: number; action: string; target: string; actor__fullname: string; created_at: string; before: PermissionSnapshot; after: PermissionSnapshot }
 
 async function call<T>(path: string, options?: RequestInit): Promise<T> {
@@ -124,7 +124,7 @@ export default function Roles() {
     </nav>
 
     {panel === "permissions" ? <>
-      <p className="text-muted">Cerrar, reabrir expedientes y eliminar requieren autorización individual de un Superadmin, desde Usuarios → Permisos individuales. No se asignan por rol.</p>
+      <p className="text-muted">El Administrador puede autorizar únicamente el cierre por usuario desde Usuarios. La reapertura y eliminación siguen requiriendo autorización protegida de Superadmin. Estas facultades no se asignan directamente por rol.</p>
       {loading && <p className="access-roles-surface p-4" role="status">Cargando roles…</p>}
       {!loading && !selected && <div className="access-roles-surface p-4">
         <p role="status">{error || "No hay roles registrados."}</p>
@@ -238,11 +238,12 @@ export default function Roles() {
           return <tr key={row.id}>
             <td>{new Date(row.created_at).toLocaleString("es-PE")}</td>
             <td>{row.actor__fullname}</td>
-            <td>{row.action === "role.permissions" ? "Permisos del rol" : row.action === "user.permissions" ? "Permisos individuales" : row.action === "user.create" ? "Alta de usuario" : "Actualización de usuario"}</td>
+            <td>{row.action === "role.permissions" ? "Permisos del rol" : row.action === "user.permissions" ? "Permisos individuales" : row.action === "user.expedient_closure" ? "Autorización de cierre" : row.action === "user.create" ? "Alta de usuario" : "Actualización de usuario"}</td>
             <td><details><summary>{role ? roleName(role.name) : `Usuario ${row.target}`}</summary>
-              {(row.action === "role.permissions" || row.action === "user.permissions") ? <ul className="mb-0 ps-3">
+              {(row.action === "role.permissions" || row.action === "user.permissions" || row.action === "user.expedient_closure") ? <ul className="mb-0 ps-3">
                 {row.before.can_manage_protected_operations !== row.after.can_manage_protected_operations && row.after.can_manage_protected_operations !== undefined &&
                   <li>{row.after.can_manage_protected_operations ? "Activada" : "Retirada"} · Autorización de cierre, reapertura y eliminación</li>}
+                {row.before.can_close_expedients !== row.after.can_close_expedients && row.after.can_close_expedients !== undefined && <li>{row.after.can_close_expedients ? "Activado" : "Retirado"} · Permiso individual de cerrar expedientes</li>}
                 {[...added.map((key) => [key, "Activado"]), ...revoked.map((key) => [key, "Retirado"])].map(([key, action]) =>
                   <li key={key}>{action} · {modules[key.split(".")[0]]} · {permissionLabel(key)}</li>
                 )}
