@@ -1,4 +1,4 @@
-export interface PreOrderLine { descriptionItem: string; quantity: string; unitPrice: string; total?: string; centro_costo_1_id?: number | null; centro_costo_2_id?: number | null; }
+export interface PreOrderLine { accounting_code?: string; descriptionItem: string; quantity: string; unitPrice: string; total?: string; centro_costo_1_id?: number | null; centro_costo_2_id?: number | null; }
 export interface PreOrderDraft {
   title: string; source_kind: string; source_reference: string; supplier_id: number; senior_id: number; junior_id?: number | null; order_type: "C" | "S";
   order_data: { paymentCondition: number; currency: number; store: number; guideNo: string; requiredby: string; details: PreOrderLine[];

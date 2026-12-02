@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import CreditReservationPicker from "../supplier-credits/CreditReservationPicker";
 import Select from "react-select";
+import AccountingAccountSelect from "../documents/components/AccountingAccountSelect";
 import { Button, Col, Form, Input, Label, Row, Spinner, Table } from "reactstrap";
 import type { SelectOption, SupplierOptionItem } from "../documents/types/orderC.types";
 import type { CentroCosto } from "../documents/types/list.types";
@@ -39,8 +40,16 @@ const PreOrderForm = ({ row, initialDraft, initialFile, onPreviewChange, extract
     const url = URL.createObjectURL(file); onPreviewChange(url);
     return () => URL.revokeObjectURL(url);
   }, [file, onPreviewChange]);
+  const [bulk, setBulk] = useState({ accounting_code: false, centro_costo_1_id: false, centro_costo_2_id: false });
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const changeData = (key: string, value: unknown) => setDraft((previous) => ({ ...previous, order_data: { ...previous.order_data, [key]: value } }));
+  type DetailField = "accounting_code" | "centro_costo_1_id" | "centro_costo_2_id";
+  const changeLine = (index: number, field: DetailField, value: string | number | null) =>
+    changeData("details", draft.order_data.details.map((line, position) => bulk[field] || position === index ? { ...line, [field]: value } : line));
+  const bulkHeader = (field: DetailField, label: string) => <th><span className="d-block mb-2">{label}</span><Label className="small d-flex gap-2 align-items-center text-nowrap"><Input type="checkbox" checked={bulk[field]} disabled={busy} aria-label={`Aplicar a todos: ${label}`} onChange={(event) => {
+    const checked = event.target.checked; setBulk(previous => ({ ...previous, [field]: checked }));
+    if (checked) changeData("details", draft.order_data.details.map(line => ({ ...line, [field]: draft.order_data.details[0]?.[field] ?? (field === "accounting_code" ? "" : null) })));
+  }} />Aplicar a todos</Label></th>;
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError("");
     if (!draft.supplier_id || !draft.senior_id || !draft.order_data.paymentCondition || !draft.order_data.currency || !draft.order_data.store) {
@@ -86,17 +95,17 @@ const PreOrderForm = ({ row, initialDraft, initialFile, onPreviewChange, extract
           <small className="text-muted">Este módulo es para documentos que no son comprobantes de pago.</small></Col>
       </Row>
       <div className="d-flex justify-content-between align-items-center mt-4 mb-2"><h5 className="mb-0">Detalles {required}</h5>
-        <Button type="button" color="light" onClick={() => changeData("details", [...draft.order_data.details, { descriptionItem: "", quantity: "1", unitPrice: "" }])}>+ Agregar línea</Button></div>
-      <div className="table-responsive"><Table className="align-middle"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Centro de Costo 1</th><th>Centro de Costo 2</th><th>Total</th><th>Acciones</th></tr></thead>
+        <Button type="button" color="light" onClick={() => changeData("details", [...draft.order_data.details, { descriptionItem: "", quantity: "1", unitPrice: "", accounting_code: bulk.accounting_code ? draft.order_data.details[0]?.accounting_code || "" : "", centro_costo_1_id: bulk.centro_costo_1_id ? draft.order_data.details[0]?.centro_costo_1_id : null, centro_costo_2_id: bulk.centro_costo_2_id ? draft.order_data.details[0]?.centro_costo_2_id : null }])}>+ Agregar línea</Button></div>
+      <div className="table-responsive"><Table className="align-middle"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th>{bulkHeader("accounting_code", "Cuenta contable")}{bulkHeader("centro_costo_1_id", "Centro de Costo 1")}{bulkHeader("centro_costo_2_id", "Centro de Costo 2")}<th>Total</th><th>Acciones</th></tr></thead>
         <tbody>{draft.order_data.details.map((line, index) => <tr key={index}>
           {(["descriptionItem", "quantity", "unitPrice"] as const).map((field) => <td key={field} style={{ minWidth: field === "descriptionItem" ? 280 : 120 }}>
             <Input aria-label={`${field === "descriptionItem" ? "Descripción" : field === "quantity" ? "Cantidad" : "Precio unitario"} línea ${index + 1}`} required
               type={field === "descriptionItem" ? "text" : "number"} min={field === "quantity" ? "0.000001" : "0"} step={field === "quantity" ? "0.000001" : "0.01"}
               maxLength={field === "descriptionItem" ? 1000 : undefined} value={line[field]} onChange={(event) => changeData("details", draft.order_data.details.map((item, position) => position === index ? { ...item, [field]: event.target.value } : item))} />
-          </td>)}{([1, 2] as const).map((level) => {
+          </td>)}<td><AccountingAccountSelect value={line.accounting_code || ""} label={`Cuenta contable línea ${index + 1}`} disabled={busy} onChange={value => changeLine(index, "accounting_code", value)} /></td>{([1, 2] as const).map((level) => {
             const field = level === 1 ? "centro_costo_1_id" : "centro_costo_2_id";
             const choices = (level === 1 ? options.costs1 : options.costs2) || [];
-            return <td key={field} style={{ minWidth: 240 }}><Select aria-label={`Centro de Costo ${level} línea ${index + 1}`} isClearable isDisabled={busy} options={choices.map((cost) => ({ value: cost.centroid, label: `${cost.centrocodigo} - ${cost.descripcion}` }))} value={choices.filter((cost) => cost.centroid === line[field]).map((cost) => ({ value: cost.centroid, label: `${cost.centrocodigo} - ${cost.descripcion}` }))[0] || null} onChange={(option: { value: number; label: string } | null) => changeData("details", draft.order_data.details.map((item, position) => position === index ? { ...item, [field]: option?.value || null } : item))} menuPortalTarget={document.body} styles={{ menuPortal: (base: React.CSSProperties) => ({ ...base, zIndex: 1100 }) }} /></td>;
+            return <td key={field} style={{ minWidth: 240 }}><Select aria-label={`Centro de Costo ${level} línea ${index + 1}`} isClearable isDisabled={busy} options={choices.map((cost) => ({ value: cost.centroid, label: `${cost.centrocodigo} - ${cost.descripcion}` }))} value={choices.filter((cost) => cost.centroid === line[field]).map((cost) => ({ value: cost.centroid, label: `${cost.centrocodigo} - ${cost.descripcion}` }))[0] || null} onChange={(option: { value: number; label: string } | null) => changeLine(index, field, option?.value || null)} menuPortalTarget={document.body} styles={{ menuPortal: (base: React.CSSProperties) => ({ ...base, zIndex: 1100 }) }} /></td>;
           })}<td>{(Number(line.quantity) * Number(line.unitPrice)).toFixed(2)}</td><td><Button type="button" color="light" disabled={draft.order_data.details.length === 1}
             aria-label={`Eliminar línea ${index + 1}`} onClick={() => changeData("details", draft.order_data.details.filter((_, position) => position !== index))}><i className="ri-delete-bin-line text-danger" /></Button></td>
         </tr>)}</tbody></Table></div>
