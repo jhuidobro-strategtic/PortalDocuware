@@ -31,7 +31,7 @@ export const permissionLabel = (key: string) =>
 
 export const roleNames: Record<string, string> = {
   SUPERADMIN: "Superadmin", ADMINISTRADOR: "Administrador",
-  "GESTOR DE DOCUMENTOS": "Gestor de documentos", TRANSPORTISTA: "Transportista",
+  "GESTOR DE DOCUMENTOS": "Gestor de documentos", TRANSPORTISTA: "Transportista", "SOLO APROBADOR": "Solo aprobador",
 };
 export const roleName = (name: string) => roleNames[name.trim().toUpperCase()] ?? name;
 export const searchable = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
