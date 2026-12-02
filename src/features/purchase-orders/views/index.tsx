@@ -2362,8 +2362,8 @@ const PurchaseOrderDetails = () => {
               </div>
               <div className="expedient-drawer-body">
                 <h5>Detalle de la orden</h5>
-                <div className="table-responsive mb-3"><Table size="sm" className="align-middle"><thead><tr><th>Código del ítem</th><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th></tr></thead>
-                  <tbody>{attachmentOrder.details.map((detail) => <tr key={detail.purchaseDetailID}><td>{detail.item_code || "—"}</td><td>{detail.descriptionItem}</td><td>{detail.quantity}</td><td>{detail.unitPrice}</td><td>{detail.total}</td></tr>)}</tbody>
+                <div className="table-responsive mb-3"><Table size="sm" className="align-middle"><thead><tr><th>Descripción</th><th>Cantidad</th><th>Precio unitario</th><th>Total</th></tr></thead>
+                  <tbody>{attachmentOrder.details.map((detail) => <tr key={detail.purchaseDetailID}><td>{detail.descriptionItem}</td><td>{detail.quantity}</td><td>{detail.unitPrice}</td><td>{detail.total}</td></tr>)}</tbody>
                 </Table></div>
                 {!isApproved && !attachmentOrder.isCancelled && (
                   <div className="alert alert-info" role="status">
