@@ -6,6 +6,7 @@ export interface PreOrderDraft {
     extraction?: { warnings?: string[]; currency?: string; total?: string | null } };
 }
 export interface PreOrder extends PreOrderDraft {
+  payment?: PreOrderPayment;
   id: number; status: "DRAFT" | "PENDING" | "JR_SIGNED" | "REJECTED" | "WAITING_INVOICE" | "CONVERTED" | "CANCELLED";
   missing_fields?: string[];
   junior_name?: string; junior_signed_at?: string | null;
@@ -15,6 +16,9 @@ export interface PreOrder extends PreOrderDraft {
   invoice_date?: string | null; invoice_id: number | null; converted_order_id: number | null; converted_order_number: string | null; expedient_id: number | null;
   files: { id: number; filename: string; url: string; created_at: string }[];
   events: { id: number; action: string; actor_name: string; notes: string; created_at: string }[];
+}
+export interface PreOrderPayment {
+  is_paid: boolean; paid_at?: string | null; paid_by?: number | null; paid_by_name?: string; paid_amount: string;
 }
 export const stateLabels: Record<PreOrder['status'], string> = {
   DRAFT: "Borrador · por completar",

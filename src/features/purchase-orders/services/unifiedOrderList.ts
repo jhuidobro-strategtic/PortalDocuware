@@ -2,10 +2,13 @@ import type { PreOrder } from '../../preorders/types';
 import { stateLabels } from '../../preorders/types';
 import { intelligentSearch } from '../../../helpers/search-utils';
 
-export interface PreOrderFilters { type: string; state: string; signer: string; search: string; }
+export interface PreOrderFilters { type: string; state: string; signer: string; search: string; payment?: string; }
+export const matchesPreOrderPayment = (payment: PreOrder['payment'] | null | undefined, filter: string) =>
+  filter === 'all' || (Boolean(payment) && payment!.is_paid === (filter === 'paid'));
 export function filterPreOrderRows(rows: PreOrder[], filters: PreOrderFilters) {
   if (!['all', 'PRE'].includes(filters.type)) return [];
   return rows.filter((row) => {
+    if (!matchesPreOrderPayment(row.payment || { is_paid: false, paid_amount: '0.00' }, filters.payment || 'all')) return false;
     if (row.converted_order_id || !['PENDING', 'JR_SIGNED', 'WAITING_INVOICE'].includes(row.status)) return false;
     if (filters.state !== 'all' && filters.state !== `pre:${row.status}`) return false;
     if (filters.signer !== 'all' && ![row.junior_id, row.senior_id].some((id) => String(id) === filters.signer)) return false;

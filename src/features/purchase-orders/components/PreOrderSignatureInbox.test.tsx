@@ -115,7 +115,7 @@ test('the shared table action menu opens the review and records the assigned sig
   (actOnPreOrder as jest.Mock).mockResolvedValue({ ...row, status: 'WAITING_INVOICE', approved_at: '2026-11-23' });
   const { container } = render(<MemoryRouter>
     <PreOrderSignatureInbox ref={ref} embedded userId={30} approvalRole="SENIOR" currencyLookup={{ 1: 'Soles' }} />
-    <table><tbody><PreOrderTableRow row={row} userId={30} approvalRole="SENIOR" payment={{}} currency={{ 1: 'Soles' }} store={{}} busy={false} onOpen={(selected, action) => ref.current?.open(selected, action)} /></tbody></table>
+    <table><tbody><PreOrderTableRow row={row} userId={30} approvalRole="SENIOR" payment={{}} currency={{ 1: 'Soles' }} store={{}} busy={false} onPayment={jest.fn()} onOpen={(selected, action) => ref.current?.open(selected, action)} /></tbody></table>
   </MemoryRouter>);
   fireEvent.click(container.querySelector('.table-actions-menu__trigger')!);
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Firmar como Senior' }));

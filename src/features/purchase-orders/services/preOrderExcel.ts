@@ -4,7 +4,7 @@ import { PreOrder, stateLabels } from '../../preorders/types';
 
 export interface PreOrderExportState { rows: PreOrder[]; loading: boolean; error: string; }
 interface Lookups { payment: Record<number, string>; currency: Record<number, string>; store: Record<number, string>; }
-export const orderExtraHeaders = ['Tipo de registro', 'Tipo OC/OS', 'RUC', 'Asunto', 'Firmante Junior', 'Fecha firma Junior', 'Firmante Senior', 'Fecha firma Senior'];
+export const orderExtraHeaders = ['Tipo de registro', 'Tipo OC/OS', 'RUC', 'Asunto', 'Firmante Junior', 'Fecha firma Junior', 'Firmante Senior', 'Fecha firma Senior', 'Pagado preorden', 'Fecha pago preorden', 'Importe pagado preorden'];
 export const signatureDate = (value?: string | null) => value ? moment(value).format('DD/MM/YYYY HH:mm:ss') : '';
 
 export function appendPreOrderExcelRows(summary: Worksheet, details: Worksheet, rows: PreOrder[], lookups: Lookups) {
@@ -26,11 +26,11 @@ export function appendPreOrderExcelRows(summary: Worksheet, details: Worksheet, 
       stateLabels[preorder.status], preorder.senior_name, preorder.creator_name, moment(preorder.created_at).format('DD/MM/YYYY'),
       data.details.length, total, 'Preorden', preorder.order_type === 'S' ? 'OS' : 'OC', preorder.supplier_ruc,
       preorder.title, preorder.junior_name || '', signatureDate(preorder.junior_signed_at), preorder.senior_name,
-      signatureDate(preorder.approved_at),
+      signatureDate(preorder.approved_at), preorder.payment?.is_paid ? "Sí" : "No", signatureDate(preorder.payment?.paid_at), Number(preorder.payment?.paid_amount || 0),
     ]);
     row.eachCell((cell) => { cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } }; });
     row.getCell(9).font = { bold: true, color: { argb: preorder.status === 'WAITING_INVOICE' ? '008000' : 'B54708' } };
-    row.getCell(14).numFmt = '#,##0.00';
+    row.getCell(14).numFmt = '#,##0.00'; row.getCell(25).numFmt = '#,##0.00';
     data.details.forEach((line) => details.addRow([
       reference, preorder.source_reference || '', preorder.supplier_name, '', line.descriptionItem,
       Number(line.quantity), Number(line.unitPrice), Number(line.total ?? Number(line.quantity) * Number(line.unitPrice)),

@@ -18,13 +18,15 @@ import { useDocumentDeletionPolicy } from '../purchase-orders/services/useDocume
 import { makeConvertedOrderPdf, makePreOrderPdf } from "./pdf";
 import type { PreOrderOptions } from "./PreOrderForm";
 import LinkInvoice from "./LinkInvoice";
+import { PreOrderPaymentModal, PreOrderPaymentStatus, unpaidPreOrderPayment } from "./PreOrderPayment";
+import { matchesPreOrderPayment } from "../purchase-orders/services/unifiedOrderList";
 import { PreOrder, stateLabels } from "./types";
 import "../expedients/views/Expedients.css";
 import "./PreOrders.css";
 
 const emptyOptions: PreOrderOptions = { suppliers: [], seniors: [], payment: [], currency: [], stores: [] };
 const eventNames: Record<string, string> = { IMPORTED: "Archivo registrado automáticamente como borrador", CREATED: "Creada y enviada a aprobación", UPDATED: "Actualizada y enviada a aprobación", APPROVED: "Firmada por Senior", JR_SIGNED: "Firmada por Junior",
-  REJECTED: "Rechazada", CANCELLED: "Anulada", FILE_ADDED: "Sustento agregado", FILE_REMOVED: "Sustento eliminado", INVOICE_UPLOADED: "Comprobante enviado a procesamiento", CONVERTED: "Convertida en OC/OS", CONVERSION_FAILED: "Conversión pendiente de corrección" };
+  PAYMENT_RECORDED: "Pago total registrado", PAYMENT_REVERSED: "Marca de pago corregida", PAYMENT_TRANSFERRED: "Pago trasladado a Expedientes", REJECTED: "Rechazada", CANCELLED: "Anulada", FILE_ADDED: "Sustento agregado", FILE_REMOVED: "Sustento eliminado", INVOICE_UPLOADED: "Comprobante enviado a procesamiento", CONVERTED: "Convertida en OC/OS", CONVERSION_FAILED: "Conversión pendiente de corrección" };
 const PreOrders = () => {
   const allowsDeletion = useDocumentDeletionPolicy();
   const navigate = useNavigate(); const location = useLocation();
@@ -33,6 +35,8 @@ const PreOrders = () => {
   const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [success, setSuccess] = useState<string>((location.state as { message?: string } | null)?.message || "");
   const [search, setSearch] = useState(""); const [status, setStatus] = useState("all"); const [page, setPage] = useState(1);
   const [nameFilter, setNameFilter] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [paymentModal, setPaymentModal] = useState<{ row: PreOrder; reverse?: boolean } | null>(null);
   const [dateFrom, setDateFrom] = useState(""); const [dateTo, setDateTo] = useState("");
   const [dateType, setDateType] = useState("source");
   const [linkRow, setLinkRow] = useState<PreOrder | null>(null);
@@ -51,6 +55,10 @@ const PreOrders = () => {
       .catch((failure) => { if (alive) setError(failure.message); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [userId]);
+  useEffect(() => {
+    const onFocus = () => { if (!busy) void refresh().catch(failure => setError(failure.message)); };
+    window.addEventListener('focus', onFocus); return () => window.removeEventListener('focus', onFocus);
+  }, [refresh, busy]);
   const processing = rows.some((row) => row.invoice_job && ["uploaded", "uploaded_local", "ocr_processing", "sunat_processing", "persisting"].includes(row.invoice_job.status));
   useEffect(() => {
     if (!processing || linkRow) return;
@@ -87,7 +95,7 @@ const PreOrders = () => {
     catch (failure) { setError(failure instanceof Error ? failure.message : "No fue posible generar el PDF."); }
     finally { setBusy(false); }
   };
-  const filtered = rows.filter((row) => (status === "all" || row.status === status) &&
+  const filtered = rows.filter((row) => (status === "all" || row.status === status) && matchesPreOrderPayment(row.payment || unpaidPreOrderPayment, paymentFilter) &&
     matchesName([row.supplier_name, row.title, row.creator_name, row.junior_name, row.senior_name], nameFilter) &&
     matchesDateRange(dateType === "invoice" ? row.invoice_date : row.order_data.source_date, dateFrom, dateTo) &&
     [row.title, row.source_reference, row.tracking_number, row.supplier_name, row.supplier_ruc, row.converted_order_number, row.creator_name, row.junior_name, row.senior_name]
@@ -96,10 +104,10 @@ const PreOrders = () => {
   const exportExcel = async () => {
     setExporting(true);
     try { const { Workbook } = await import("exceljs"); const workbook = new Workbook(); const sheet = workbook.addWorksheet("Pre-Órdenes");
-      sheet.addRow(["Seguimiento", "Asunto", "Origen", "Referencia", "RUC", "Proveedor", "Tipo", "Estado", "Creador", "Junior", "Senior", "Fecha de registro", "Fecha de documento de origen", "Fecha de factura", "Moneda", "Subtotal", "IGV", "Total", "OC/OS"]);
+      sheet.addRow(["Seguimiento", "Asunto", "Origen", "Referencia", "RUC", "Proveedor", "Tipo", "Estado", "Creador", "Junior", "Senior", "Fecha de registro", "Fecha de documento de origen", "Fecha de factura", "Moneda", "Subtotal", "IGV", "Total", "OC/OS", "Pagado", "Fecha de pago", "Importe pagado"]);
       filtered.forEach((row) => sheet.addRow([row.tracking_number || `Pendiente #${row.id}`, row.title, row.source_kind, row.source_reference, row.supplier_ruc, row.supplier_name,
-        row.order_type === "C" ? "OC" : "OS", stateLabels[row.status], row.creator_name, row.junior_name || "", row.senior_name, moment(row.created_at).format("DD/MM/YYYY HH:mm"), row.order_data.source_date ? moment(row.order_data.source_date).format("DD/MM/YYYY") : "", row.invoice_date ? moment(row.invoice_date).format("DD/MM/YYYY") : "", options.currency.find((option) => Number(option.value) === row.order_data.currency)?.label || "", row.order_data.subtotal ? Number(row.order_data.subtotal) : null, row.order_data.tax_amount ? Number(row.order_data.tax_amount) : null, row.order_data.total ? Number(row.order_data.total) : null, row.converted_order_number || ""]));
-      sheet.getRow(1).font = { bold: true }; sheet.views = [{ state: "frozen", ySplit: 1 }]; sheet.autoFilter = { from: "A1", to: "S1" }; [16, 17, 18].forEach((column) => { sheet.getColumn(column).numFmt = "#,##0.00"; }); sheet.columns.forEach((column) => { column.width = 25; });
+        row.order_type === "C" ? "OC" : "OS", stateLabels[row.status], row.creator_name, row.junior_name || "", row.senior_name, moment(row.created_at).format("DD/MM/YYYY HH:mm"), row.order_data.source_date ? moment(row.order_data.source_date).format("DD/MM/YYYY") : "", row.invoice_date ? moment(row.invoice_date).format("DD/MM/YYYY") : "", options.currency.find((option) => Number(option.value) === row.order_data.currency)?.label || "", row.order_data.subtotal ? Number(row.order_data.subtotal) : null, row.order_data.tax_amount ? Number(row.order_data.tax_amount) : null, row.order_data.total ? Number(row.order_data.total) : null, row.converted_order_number || "", row.payment?.is_paid ? "Sí" : "No", row.payment?.paid_at ? moment(row.payment.paid_at).format("DD/MM/YYYY HH:mm") : "", Number(row.payment?.paid_amount || 0)]));
+      sheet.getRow(1).font = { bold: true }; sheet.views = [{ state: "frozen", ySplit: 1 }]; sheet.autoFilter = { from: "A1", to: "V1" }; [16, 17, 18, 22].forEach((column) => { sheet.getColumn(column).numFmt = "#,##0.00"; }); sheet.columns.forEach((column) => { column.width = 25; });
       styleExcelWorksheet(sheet, { widths: [24, 48, 22, 30, 19, 45, 14, 32, 30, 30, 30, 25, 25, 22, 18, 22, 22, 22, 24], statusColumn: 8 });
       await downloadBlob(new Blob([await workbook.xlsx.writeBuffer()]), `Preordenes_${moment().format("YYYYMMDD")}.xlsx`);
     } catch { setError("No fue posible exportar el listado."); } finally { setExporting(false); }
@@ -111,6 +119,7 @@ const PreOrders = () => {
       <div className="preorder-toolbar mb-3"><div className="d-flex flex-wrap gap-2">
         <InputGroup className="preorder-search"><InputGroupText><i className="ri-search-line" /></InputGroupText><Input aria-label="Buscar preórdenes" placeholder="Buscar seguimiento, proveedor o asunto..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></InputGroup>
         <Input type="select" aria-label="Estado de preorden" className="preorder-state" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="all">Todos los estados</option>{Object.entries(stateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Input>
+        <Input type="select" aria-label="Pago de preorden" className="preorder-state" value={paymentFilter} onChange={event => { setPaymentFilter(event.target.value); setPage(1); }}><option value="all">Todos los pagos</option><option value="paid">Pagadas</option><option value="unpaid">Pendientes de pago</option></Input>
       </div><div className="d-flex gap-2 flex-wrap"><Button color="light" disabled={loading || busy} onClick={() => refresh().catch((failure) => setError(failure.message))}>Actualizar</Button>
         <Button color="success" disabled={loading || exporting || !filtered.length} onClick={exportExcel}>{exporting ? <Spinner size="sm" /> : <i className="ri-file-excel-2-line me-1" />}Exportar Excel</Button>
         <Button color="primary" disabled={loading || !userId || !hasPermission("preorders.create")} onClick={() => navigate("/pre-orders/new")}><i className="ri-add-line me-1" />Nueva preorden</Button></div></div>
@@ -119,13 +128,13 @@ const PreOrders = () => {
         <div><Label htmlFor="pre-date-type">Filtrar por fecha de</Label><Input id="pre-date-type" type="select" value={dateType} onChange={(event) => { setDateType(event.target.value); setPage(1); }}><option value="source">Documento de origen</option><option value="invoice">Factura vinculada</option></Input></div>
         <div><Label htmlFor="pre-date-from">Desde</Label><Input id="pre-date-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} /></div>
         <div><Label htmlFor="pre-date-to">Hasta</Label><Input id="pre-date-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} /></div>
-        {(nameFilter || dateFrom || dateTo || search || status !== "all") && <Button color="light" onClick={() => { setNameFilter(""); setDateFrom(""); setDateTo(""); setSearch(""); setStatus("all"); setPage(1); }}>Limpiar filtros</Button>}
+        {(nameFilter || dateFrom || dateTo || search || status !== "all" || paymentFilter !== "all") && <Button color="light" onClick={() => { setNameFilter(""); setDateFrom(""); setDateTo(""); setSearch(""); setStatus("all"); setPaymentFilter("all"); setPage(1); }}>Limpiar filtros</Button>}
       </div>
       {dateType === "invoice" && (dateFrom || dateTo) && <p className="text-muted small">El filtro incluye únicamente preórdenes que ya tienen factura vinculada.</p>}
       {dateFrom && dateTo && dateFrom > dateTo && <div className="alert alert-warning" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</div>}
       {loading ? <div className="preorder-loading"><Spinner color="primary" /></div> : <><div className="table-responsive"><Table className="align-middle table-nowrap preorder-table">
-        <thead className="table-light"><tr><th>Acciones</th><th>Seguimiento</th><th>Asunto / origen</th><th>Proveedor</th><th>Tipo</th><th>Estado</th><th>Creador / Firmantes</th><th>Fecha</th><th>OC/OS</th></tr></thead>
-        <tbody>{!filtered.length && <tr><td colSpan={9} className="text-center py-4">No se encontraron preórdenes.</td></tr>}{filtered.slice((currentPage - 1) * 20, currentPage * 20).map((row) => <tr key={row.id}>
+        <thead className="table-light"><tr><th>Acciones</th><th>Seguimiento</th><th>Asunto / origen</th><th>Proveedor</th><th>Tipo</th><th>Estado</th><th>Pagado</th><th>Creador / Firmantes</th><th>Fecha</th><th>OC/OS</th></tr></thead>
+        <tbody>{!filtered.length && <tr><td colSpan={10} className="text-center py-4">No se encontraron preórdenes.</td></tr>}{filtered.slice((currentPage - 1) * 20, currentPage * 20).map((row) => <tr key={row.id}>
           <td><TableActionsMenu items={[
             { id: `view-${row.id}`, label: "Ver documentos y preorden", icon: "ri-eye-line", onClick: () => openPreview(row), disabled: busy },
             ...(hasPermission("preorders.edit") && row.creator_id === userId && ["DRAFT", "PENDING", "REJECTED"].includes(row.status) ? [{ id: `edit-${row.id}`, label: row.status === "DRAFT" ? "Editar y completar" : "Editar y enviar", icon: "ri-edit-line", onClick: () => navigate(`/pre-orders/edit/${row.id}`) }] : []),
@@ -137,18 +146,22 @@ const PreOrders = () => {
             ...(hasPermission("preorders.link") && row.status === "WAITING_INVOICE" ? [{ id: `invoice-${row.id}`, label: "Agregar comprobante y generar OC/OS", icon: "ri-file-add-line", onClick: () => setLinkRow(row) }] : []),
             ...(row.status === "CONVERTED" ? [{ id: `pdf-${row.id}`, label: "Generar PDF OC/OS", icon: "ri-file-pdf-line", onClick: () => orderPdf(row), disabled: busy }] : []),
             ...(hasPermission("preorders.cancel") && row.senior_id === userId && !["CONVERTED", "CANCELLED"].includes(row.status) ? [{ id: `cancel-${row.id}`, label: "Anular preorden", icon: "ri-forbid-line", tone: "danger" as const, onClick: () => { setAction({ row, name: "cancel" }); setNotes(""); setActionError(""); } }] : []),
+            ...(row.status === 'WAITING_INVOICE' && !row.payment?.is_paid && hasPermission('preorders.pay') ? [{ id: `pay-${row.id}`, label: 'Marcar preorden como pagada', icon: 'ri-checkbox-circle-line', onClick: () => setPaymentModal({ row }) }] : []),
+            ...(row.status === 'WAITING_INVOICE' && row.payment?.is_paid && hasPermission('preorders.reverse_payment') ? [{ id: `reverse-pay-${row.id}`, label: 'Corregir marca de pago', icon: 'ri-arrow-go-back-line', onClick: () => setPaymentModal({ row, reverse: true }) }] : []),
           ]} /></td>
           <td>{row.tracking_number || <span className="text-muted">Pendiente #{row.id}</span>}</td><td><div className="preorder-ellipsis" title={row.title}>{row.title}</div><small className="text-muted">{row.source_kind} {row.source_reference}</small></td>
           <td><div className="preorder-ellipsis" title={row.supplier_name}>{row.supplier_name}</div><small className="text-muted">{row.supplier_ruc}</small></td><td>{row.order_type === "C" ? "OC" : "OS"}</td>
           <td><span className={`badge ${row.status === "REJECTED" || row.status === "CANCELLED" ? "bg-danger-subtle text-danger" : row.status === "PENDING" || row.status === "JR_SIGNED" || row.status === "DRAFT" ? "bg-warning-subtle text-warning" : "bg-success-subtle text-success"}`}>{stateLabels[row.status]}</span>
             {row.status === "DRAFT" && !!row.missing_fields?.length && <small className="d-block text-muted mt-1" style={{ whiteSpace: "normal", maxWidth: 250 }}>Completar: {row.missing_fields.join(", ")}</small>}
             {row.invoice_job && row.status !== "CONVERTED" && <small className={`d-block mt-1 ${row.invoice_job.error ? "text-danger" : "text-muted"}`}>{row.invoice_job.error || `Comprobante: ${row.invoice_job.status}`}</small>}</td>
+          <td><PreOrderPaymentStatus payment={row.payment || unpaidPreOrderPayment} /></td>
           <td><div>{row.creator_name}</div><small className="d-block text-muted">JR: {row.junior_name || "Sin asignar"}</small><small className="text-muted">Senior: {row.senior_name}</small></td><td>{moment(row.created_at).format("DD/MM/YYYY")}</td>
           <td>{row.converted_order_number ? <Link to="/purchase-order-details">{row.converted_order_number}</Link>
             : hasPermission("orders.read") && ["PENDING", "JR_SIGNED", "WAITING_INVOICE"].includes(row.status)
               ? <Link to="/purchase-order-details">Ver firmas en Órdenes</Link> : "—"}</td>
         </tr>)}</tbody></Table></div><AppPagination currentPage={currentPage} totalPages={Math.ceil(filtered.length / 20)} totalItems={filtered.length} itemsPerPage={20} onPageChange={setPage} /></>}
     </CardBody></Card>
+    {paymentModal && <PreOrderPaymentModal row={paymentModal.row} reverse={paymentModal.reverse} currencyLabel={options.currency.find(option => Number(option.value) === paymentModal.row.order_data.currency)?.label || paymentModal.row.order_data.extraction?.currency || ""} onClose={() => setPaymentModal(null)} onChanged={update} />}
     {linkRow && <LinkInvoice row={linkRow} userId={userId} onClose={() => setLinkRow(null)} onConverted={converted} onUpdate={update} />}
     <Modal isOpen={!!action} centered toggle={busy ? undefined : () => setAction(null)} backdrop={busy ? "static" : true} keyboard={!busy}>
       <ModalHeader toggle={busy ? undefined : () => setAction(null)}>{action?.name === "approve" ? "Firmar preorden" : action?.name === "reject" ? "Rechazar preorden" : "Anular preorden"}</ModalHeader><ModalBody>

@@ -52,3 +52,12 @@ test('does not duplicate converted, rejected, draft or repeated preorders', () =
   expect(summary.rowCount).toBe(1);
   expect(details.rowCount).toBe(1);
 });
+
+test('exports the pre-order payment and keeps previous signature columns in place', async () => {
+  const workbook = new Workbook(); const summary = workbook.addWorksheet('Resumen'); const details = workbook.addWorksheet('Detalle');
+  appendPreOrderExcelRows(summary, details, [{ ...pending, payment: { is_paid: true, paid_amount: '11.80', paid_at: '2026-12-02T15:00:00Z' } }], lookups);
+  const reopened = new Workbook(); await reopened.xlsx.load(await workbook.xlsx.writeBuffer());
+  expect(reopened.getWorksheet('Resumen')!.getCell('W1').value).toBe('Sí');
+  expect(reopened.getWorksheet('Resumen')!.getCell('X1').value).toBeTruthy();
+  expect(reopened.getWorksheet('Resumen')!.getCell('Y1').value).toBe(11.8);
+});

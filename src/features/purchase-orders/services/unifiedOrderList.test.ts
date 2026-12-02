@@ -31,3 +31,10 @@ test('uses one chronological list with distinct identities and one page limit', 
   expect(merged.slice(0, 2).map((row) => row.kind)).toEqual(['preorder', 'order']);
   expect(new Set(merged.map((row) => row.key)).size).toBe(4);
 });
+
+test('filters paid and unpaid preorders without mixing signature status', () => {
+  const paid = { ...rows[2], payment: { is_paid: true, paid_amount: '100.00' } };
+  const unpaid = { ...rows[0], payment: { is_paid: false, paid_amount: '0.00' } };
+  expect(filterPreOrderRows([paid, unpaid], { ...defaults, payment: 'paid' })).toEqual([paid]);
+  expect(filterPreOrderRows([paid, unpaid], { ...defaults, payment: 'unpaid' })).toEqual([unpaid]);
+});

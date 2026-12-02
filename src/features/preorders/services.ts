@@ -9,6 +9,8 @@ export const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   return result.data ?? result;
 };
 export const getPreOrders = (userID: number) => api<PreOrder[]>(`pre-orders/?userID=${userID}`);
+export const markPreOrderPayment = (id: number, reverse: boolean, notes: string) =>
+  api<PreOrder>(`pre-orders/${id}/payment/`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: reverse ? 'reverse' : 'pay', notes }) });
 export const getPreOrderSignatureInbox = (userID: number, signal?: AbortSignal) =>
   api<PreOrder[]>(`pre-orders/?userID=${userID}&inbox=signatures`, { signal });
 export const removePreOrderFile = (id: number, fileId: number) => api<PreOrder>(`pre-orders/${id}/files/${fileId}/`, { method: 'DELETE' });

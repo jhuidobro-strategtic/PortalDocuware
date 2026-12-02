@@ -49,7 +49,9 @@ import PreOrderSignatureInbox from "../components/PreOrderSignatureInbox";
 import ExpedientAdjustments from "../../expedients/components/ExpedientAdjustments";
 import type { PreOrderSignatureActions } from "../components/PreOrderSignatureInbox";
 import PreOrderTableRow from "../components/PreOrderTableRow";
-import { filterPreOrderRows, mergeOrderRows } from "../services/unifiedOrderList";
+import { filterPreOrderRows, mergeOrderRows, matchesPreOrderPayment } from "../services/unifiedOrderList";
+import { PreOrderPaymentModal, PreOrderPaymentStatus } from "../../preorders/PreOrderPayment";
+import type { PreOrder, PreOrderPayment } from "../../preorders/types";
 import { stateLabels as preOrderStateLabels } from "../../preorders/types";
 import { appendPreOrderExcelRows, orderExtraHeaders, signatureDate } from "../services/preOrderExcel";
 import type { PreOrderExportState } from "../services/preOrderExcel";
@@ -94,6 +96,7 @@ interface OrderExpedient {
 type ApprovalStatus = "PENDING" | "JR_SIGNED" | "APPROVED";
 
 interface PurchaseOrder {
+  preorder_payment?: (PreOrderPayment & { preorder_id: number }) | null;
   attachment_order?: string[];
   attachment_standard?: string[];
   isCancelled: boolean;
@@ -158,6 +161,7 @@ interface SupplierReference {
 }
 
 interface PurchaseOrderApiItem {
+  preorder_payment?: (PreOrderPayment & { preorder_id: number }) | null;
   attachment_order?: string[];
   attachment_standard?: string[];
   isCancelled?: boolean;
@@ -314,6 +318,7 @@ const mapPurchaseOrder = (item: PurchaseOrderApiItem): PurchaseOrder => ({
       : null,
   requiredby: String(item.requiredby ?? "").trim() || null,
   approvals: item.approvals || [],
+  preorder_payment: item.preorder_payment,
   approvalStatus: item.approvalStatus,
   hasSeniorApproval: item.hasSeniorApproval === true,
   canBeApprovedBy: item.canBeApprovedBy === true,
@@ -541,6 +546,8 @@ const PurchaseOrderDetails = () => {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [purchaseStateFilter, setPurchaseStateFilter] = useState("all");
+  const [preOrderPaymentFilter, setPreOrderPaymentFilter] = useState("all");
+  const [preOrderPaymentModal, setPreOrderPaymentModal] = useState<{ row: PreOrder; reverse?: boolean } | null>(null);
   const [signerFilter, setSignerFilter] = useState("all");
   const [orderTypeFilter, setOrderTypeFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -652,6 +659,7 @@ const PurchaseOrderDetails = () => {
   const filteredPurchaseOrders = useMemo(
     () =>
       purchaseOrders.filter((purchaseOrder) => {
+        if (!matchesPreOrderPayment(purchaseOrder.preorder_payment, preOrderPaymentFilter)) return false;
         const purchaseStateLabel =
           purchaseOrder.purchaseStateLabel ||
           purchaseStateLookup[purchaseOrder.purchaseState] ||
@@ -695,6 +703,7 @@ const PurchaseOrderDetails = () => {
       }),
     [
       purchaseOrders,
+      preOrderPaymentFilter,
       purchaseStateFilter,
       purchaseStateLookup,
       searchTerm,
@@ -705,8 +714,8 @@ const PurchaseOrderDetails = () => {
   );
 
   const filteredPreOrders = useMemo(() => filterPreOrderRows(preOrderExport.rows, {
-    type: orderTypeFilter, state: purchaseStateFilter, signer: signerFilter, search: searchTerm,
-  }), [preOrderExport.rows, orderTypeFilter, purchaseStateFilter, signerFilter, searchTerm]);
+    type: orderTypeFilter, state: purchaseStateFilter, signer: signerFilter, search: searchTerm, payment: preOrderPaymentFilter,
+  }), [preOrderExport.rows, orderTypeFilter, purchaseStateFilter, signerFilter, searchTerm, preOrderPaymentFilter]);
   const unifiedRows = useMemo(() => mergeOrderRows(filteredPurchaseOrders, filteredPreOrders), [filteredPurchaseOrders, filteredPreOrders]);
   const totalPages = Math.ceil(unifiedRows.length / itemsPerPage);
   const listPage = Math.min(currentPage, Math.max(1, totalPages));
@@ -1279,6 +1288,7 @@ const PurchaseOrderDetails = () => {
           'OC/OS', purchaseOrder.tipoorden === 'S' ? 'OS' : 'OC', supplierDetailsLookup[purchaseOrder.supplierID]?.supplierno || '', '',
           userLookup[purchaseOrder.signature ?? 0] || '', signatureDate(purchaseOrder.approvals?.find((approval) => approval.approvalLevel === 'JR')?.signedAt),
           userLookup[purchaseOrder.signature2 ?? 0] || '', signatureDate(purchaseOrder.approvals?.find((approval) => approval.approvalLevel === 'SENIOR')?.signedAt),
+          purchaseOrder.preorder_payment ? (purchaseOrder.preorder_payment.is_paid ? 'Sí' : 'No') : '', signatureDate(purchaseOrder.preorder_payment?.paid_at), purchaseOrder.preorder_payment ? Number(purchaseOrder.preorder_payment.paid_amount) : null,
         ]);
 
         row.eachCell((cell, columnNumber) => {
@@ -1828,6 +1838,7 @@ const PurchaseOrderDetails = () => {
 
   return (
     <React.Fragment>
+      {preOrderPaymentModal && <PreOrderPaymentModal row={preOrderPaymentModal.row} reverse={preOrderPaymentModal.reverse} currencyLabel={currencyLookup[preOrderPaymentModal.row.order_data.currency] || preOrderPaymentModal.row.order_data.extraction?.currency || ""} onClose={() => setPreOrderPaymentModal(null)} onChanged={row => preOrderActions.current?.update(row)} />}
       <div className="page-content">
         <Container fluid>
           <FloatingAlerts
@@ -1910,6 +1921,12 @@ const PurchaseOrderDetails = () => {
                       </Input>
                     </div>
 
+                    <div className="purchase-order-filter-control">
+                      <span className="purchase-order-toolbar__label">Pago de preorden</span>
+                      <Input type="select" aria-label="Pago de preorden" className="purchase-order-toolbar__select" value={preOrderPaymentFilter} onChange={event => { setPreOrderPaymentFilter(event.target.value); setCurrentPage(1); }}>
+                        <option value="all">Todos</option><option value="paid">Pagadas</option><option value="unpaid">Pendientes de pago</option>
+                      </Input>
+                    </div>
                     <div className="purchase-order-filter-control purchase-order-filter-control--signer">
                       <span className="purchase-order-toolbar__label">
                         {t("Signer Person")}
@@ -1972,6 +1989,7 @@ const PurchaseOrderDetails = () => {
                         </th>
                         <th>ID</th>
                         <th>{t("Order Number")}</th>
+                        <th>Pagado</th>
                         <th>{t("Supplier ID")}</th>
                         <th>{t("Associated Doc.")}</th>
                         <th>{t("Payment Cond.")}</th>
@@ -1988,7 +2006,7 @@ const PurchaseOrderDetails = () => {
                     <tbody>
                       {paginatedPurchaseOrders.length === 0 ? (
                         <tr>
-                          <td colSpan={14} className="text-center">
+                          <td colSpan={15} className="text-center">
                             {t("No registered purchase orders were found.")}
                           </td>
                         </tr>
@@ -1996,7 +2014,7 @@ const PurchaseOrderDetails = () => {
                         paginatedPurchaseOrders.map((entry) => {
                           if (entry.kind === 'preorder') return <PreOrderTableRow key={entry.key} row={entry.preorder} userId={sessionUser.id} approvalRole={sessionUser.approvalRole}
                             payment={paymentConditionLookup} currency={currencyLookup} store={storeLookup} busy={preOrderExport.loading}
-                            onOpen={(row, action) => preOrderActions.current?.open(row, action)} />;
+                            onOpen={(row, action) => preOrderActions.current?.open(row, action)} onPayment={(row, reverse) => setPreOrderPaymentModal({ row, reverse })} />;
                           const purchaseOrder = entry.order;
                           const relatedDocument =
                             documentsByAssociatedNo[purchaseOrder.documentAssociatedNo] ??
@@ -2094,6 +2112,7 @@ const PurchaseOrderDetails = () => {
                               </td>
                               <td>#{purchaseOrder.purchaseOrderID}</td>
                               <td>{purchaseOrder.orderNo}</td>
+                              <td><PreOrderPaymentStatus payment={purchaseOrder.preorder_payment} /></td>
                               <td>{supplierLabel}</td>
                               <td>{purchaseOrder.documentAssociatedNo}</td>
                               <td>{paymentConditionLabel}</td>

@@ -13,7 +13,7 @@ import '../../expedients/views/Expedients.css';
 
 interface Props { userId: number | null; approvalRole: string | null; currencyLookup: Record<number, string>; onExportStateChange?: (state: PreOrderExportState) => void; embedded?: boolean; }
 export type ReviewAction = 'view' | 'approve' | 'reject';
-export interface PreOrderSignatureActions { open: (row: PreOrder, action: ReviewAction) => void; }
+export interface PreOrderSignatureActions { open: (row: PreOrder, action: ReviewAction) => void; update: (row: PreOrder) => void; }
 const number = (value: unknown) => Number(value || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default forwardRef<PreOrderSignatureActions, Props>(function PreOrderSignatureInbox({ userId, approvalRole, currencyLookup, onExportStateChange, embedded = false }, ref) {
@@ -70,7 +70,7 @@ export default forwardRef<PreOrderSignatureActions, Props>(function PreOrderSign
   const open = (row: PreOrder, next: ReviewAction) => {
     setSelected(row); setAction(next); setNotes(''); setActionError('');
   };
-  useImperativeHandle(ref, () => ({ open }));
+  useImperativeHandle(ref, () => ({ open, update: (updated) => setRows(previous => previous.map(row => row.id === updated.id ? updated : row)) }));
   const confirm = async () => {
     if (!selected || !userId || submitting.current || action === 'view') return;
     if ((action === 'approve' && !canSign(selected)) || (action === 'reject' && !canReject(selected))) return;
