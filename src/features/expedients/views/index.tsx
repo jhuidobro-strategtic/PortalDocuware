@@ -802,7 +802,7 @@ const Expedients = () => {
     try {
       const { Workbook } = await import("exceljs");
       const workbook = new Workbook(); const sheet = workbook.addWorksheet("Expedientes");
-      sheet.addRow(["Fecha De Orden", "OS/OC", "Serie", "Numero", "MONEDA", "Monto", "Ruc", "Razón Social", "Fecha Documento", "Tipo Documento", "Documento (Serie - Numero)", "CONDICIÓN DE PAGO",
+      sheet.addRow(["Fecha De Orden", "ORDEN", "SERIE", "NUMERO", "MONEDA", "Monto", "Ruc", "Razón Social", "Fecha Documento", "Tipo Documento", "Documento (Serie - Numero)", "CONDICIÓN DE PAGO",
         "Expediente", "Código de documento", "Subtotal", "IGV", "Estado", "Fecha de registro", "Documentos", ...accountingExportHeaders,
         "ND aprobadas", "NC aprobadas", "Total ajustado", "Neto ajustado", "Pagos registrados", "Saldo pendiente / a favor", "Ajustes pendientes",
         "Saldo aplicado de otros documentos", "Saldo transferido", "Dinero devuelto por proveedor", "Reservado para este pago", "Desembolso pendiente", "Origen del expediente", "Motivo sin OC/OS"]);
@@ -810,12 +810,13 @@ const Expedients = () => {
         const invoice = item.factura;
         const paymentCondition = item.ordencompra?.paymentCondition;
         const paymentLabel = paymentCondition && typeof paymentCondition === "object" ? (paymentCondition.descripcion || "").trim().toUpperCase() : "";
+        const orderParts = /^(OC|OS)-(\d{4})-(\d+)$/.exec((item.ordencompra?.orderNo || "").trim());
         const series = invoice?.documentserial || item.adjustment_note_data?.series || "";
         const number = invoice?.documentnumber || item.adjustment_note_data?.number || "";
         const documentType = invoice?.documenttype?.tipo ||
           ({ CREDIT: "Nota de crédito", NC: "Nota de crédito", DEBIT: "Nota de débito", ND: "Nota de débito" } as Record<string, string>)[item.adjustment_note_data?.kind || ""] || invoice?.sourceKind || "";
         sheet.addRow([item.ordencompra?.createAt ? moment(item.ordencompra.createAt).format("DD/MM/YYYY") : "",
-          item.ordencompra?.orderNo || item.reference_code || "", String(series), String(number), invoice?.currency || "", invoice ? Number(invoice.totalamount) : null,
+          orderParts?.[1] || "", orderParts?.[2] || "", orderParts?.[3] || "", invoice?.currency || "", invoice ? Number(invoice.totalamount) : null,
           invoice?.suppliernumber || "", invoice?.suppliername || getPurchaseOrderSupplierLabel(item.ordencompra),
           invoice?.documentdate ? moment(invoice.documentdate).format("DD/MM/YYYY") : "", documentType, [series, number].filter(Boolean).join(" - "), paymentLabel,
           item.expedienteid, documentExportCode(invoice, item.adjustment_note_data?.kind), invoice ? Number(invoice.amount) : null, invoice ? Number(invoice.taxamount) : null, getPaymentStatus(item),
