@@ -32,7 +32,6 @@ import { getNumberLocale } from "../../../common/locale";
 import { downloadBlob } from "../../../helpers/download-blob";
 import { Document } from "../../documents/types/list.types";
 import { getDocumentSourceUrl, getPreviewUrl, getUploadedDocumentUrl } from "../../documents/services/document.utils";
-import { fetchSigners } from "../../documents/services/orderC.service";
 import type { SelectOption } from "../../documents/types/orderC.types";
 import { getOrderSignerStatus } from "../services/orderSignerStatus";
 import type { PurchaseOrderApproval } from "../services/purchaseOrderApprovals";
@@ -537,9 +536,7 @@ const PurchaseOrderDetails = () => {
   const [purchaseStateOptions, setPurchaseStateOptions] = useState<CatalogItem[]>(
     []
   );
-  const [signerOptions, setSignerOptions] = useState<SelectOption[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingSigners, setLoadingSigners] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -641,7 +638,7 @@ const PurchaseOrderDetails = () => {
   const signerFilterOptions = useMemo(() => {
     const availableSignerIds = new Set(
       purchaseOrders
-        .map((purchaseOrder) => purchaseOrder.signature)
+        .flatMap((purchaseOrder) => [purchaseOrder.signature, purchaseOrder.signature2])
         .filter(
           (signature): signature is number =>
             typeof signature === "number" && Number.isFinite(signature)
@@ -650,8 +647,9 @@ const PurchaseOrderDetails = () => {
     );
 
     preOrderExport.rows.forEach((row) => [row.junior_id, row.senior_id].forEach((id) => { if (id) availableSignerIds.add(String(id)); }));
-    return signerOptions.filter((option) => availableSignerIds.has(option.value));
-  }, [purchaseOrders, signerOptions, preOrderExport.rows]);
+    return Array.from(availableSignerIds).map((id) => ({ value: id, label: userLookup[Number(id)] || `Usuario #${id}` }))
+      .sort((left, right) => left.label.localeCompare(right.label, "es"));
+  }, [purchaseOrders, userLookup, preOrderExport.rows]);
 
   const selectedSignerFilterOption =
     signerFilterOptions.find((option) => option.value === signerFilter) ?? null;
@@ -678,7 +676,7 @@ const PurchaseOrderDetails = () => {
 
         if (
           signerFilter !== "all" &&
-          String(purchaseOrder.signature ?? "") !== signerFilter
+          ![purchaseOrder.signature, purchaseOrder.signature2].some((id) => String(id ?? "") === signerFilter)
         ) {
           return false;
         }
@@ -1669,7 +1667,7 @@ const PurchaseOrderDetails = () => {
             : Promise.resolve(null),
           fetch(buildApiUrl("documents/?for_orders=1")),
           fetch(buildApiUrl("proveedores")),
-          fetch(buildApiUrl("users/directory/")),
+          fetch(buildApiUrl("users/directory/?include_inactive=1")),
           fetch(buildApiUrl("catalogos/?tipo_catalogo=PAYMENT_CONDITION")),
           fetch(buildApiUrl("catalogos/?tipo_catalogo=MONEY")),
           fetch(buildApiUrl("catalogos/?tipo_catalogo=STORE_WAREHOUSE")),
@@ -1819,22 +1817,6 @@ const PurchaseOrderDetails = () => {
     fetchPurchaseOrders();
   }, [t, sessionUser.id, sessionUser.approvalRole, isJuniorApprover]);
 
-  useEffect(() => {
-    const loadSigners = async () => {
-      try {
-        setLoadingSigners(true);
-        setSignerOptions(await fetchSigners());
-      } catch (fetchError: any) {
-        setActionError(
-          fetchError?.message || t("Error loading signers")
-        );
-      } finally {
-        setLoadingSigners(false);
-      }
-    };
-
-    loadSigners();
-  }, [t]);
 
   return (
     <React.Fragment>
@@ -1940,7 +1922,7 @@ const PurchaseOrderDetails = () => {
                         }}
                         placeholder={t("Select who signed")}
                         isClearable
-                        isLoading={loadingSigners}
+                        isLoading={loading}
                         classNamePrefix="select2-selection"
                         className="purchase-order-toolbar__react-select"
                       />
@@ -2146,7 +2128,7 @@ const PurchaseOrderDetails = () => {
                                   </div>
                                 ))}
                               </td>
-                              <td>{purchaseOrder.createdBy}</td>
+                              <td>{userLookup[purchaseOrder.createdBy] || `Usuario #${purchaseOrder.createdBy}`}</td>
                               <td>
                                 {moment(purchaseOrder.createAt).format(
                                   "DD/MM/YYYY"
