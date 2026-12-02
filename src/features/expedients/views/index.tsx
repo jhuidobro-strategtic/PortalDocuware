@@ -802,12 +802,14 @@ const Expedients = () => {
     try {
       const { Workbook } = await import("exceljs");
       const workbook = new Workbook(); const sheet = workbook.addWorksheet("Expedientes");
-      sheet.addRow(["Fecha De Orden", "OS/OC", "Serie", "Numero", "MONEDA", "Monto", "Ruc", "Razón Social", "Fecha Documento", "Tipo Documento", "Documento (Serie - Numero)",
+      sheet.addRow(["Fecha De Orden", "OS/OC", "Serie", "Numero", "MONEDA", "Monto", "Ruc", "Razón Social", "Fecha Documento", "Tipo Documento", "Documento (Serie - Numero)", "CONDICIÓN DE PAGO",
         "Expediente", "Código de documento", "Subtotal", "IGV", "Estado", "Fecha de registro", "Documentos", ...accountingExportHeaders,
         "ND aprobadas", "NC aprobadas", "Total ajustado", "Neto ajustado", "Pagos registrados", "Saldo pendiente / a favor", "Ajustes pendientes",
         "Saldo aplicado de otros documentos", "Saldo transferido", "Dinero devuelto por proveedor", "Reservado para este pago", "Desembolso pendiente", "Origen del expediente", "Motivo sin OC/OS"]);
       filteredExpedients.forEach((item) => {
         const invoice = item.factura;
+        const paymentCondition = item.ordencompra?.paymentCondition;
+        const paymentLabel = paymentCondition && typeof paymentCondition === "object" ? (paymentCondition.descripcion || "").trim().toUpperCase() : "";
         const series = invoice?.documentserial || item.adjustment_note_data?.series || "";
         const number = invoice?.documentnumber || item.adjustment_note_data?.number || "";
         const documentType = invoice?.documenttype?.tipo ||
@@ -815,16 +817,16 @@ const Expedients = () => {
         sheet.addRow([item.ordencompra?.createAt ? moment(item.ordencompra.createAt).format("DD/MM/YYYY") : "",
           item.ordencompra?.orderNo || item.reference_code || "", String(series), String(number), invoice?.currency || "", invoice ? Number(invoice.totalamount) : null,
           invoice?.suppliernumber || "", invoice?.suppliername || getPurchaseOrderSupplierLabel(item.ordencompra),
-          invoice?.documentdate ? moment(invoice.documentdate).format("DD/MM/YYYY") : "", documentType, [series, number].filter(Boolean).join(" - "),
+          invoice?.documentdate ? moment(invoice.documentdate).format("DD/MM/YYYY") : "", documentType, [series, number].filter(Boolean).join(" - "), paymentLabel,
           item.expedienteid, documentExportCode(invoice, item.adjustment_note_data?.kind), invoice ? Number(invoice.amount) : null, invoice ? Number(invoice.taxamount) : null, getPaymentStatus(item),
           moment(item.createat).format("DD/MM/YYYY HH:mm"), item.expediente_documentos?.length || 0, ...accountingExportValues(invoice),
           ...["approved_debits", "approved_credits", "adjusted_total", "adjusted_net", "settled_amount", "balance", "pending_adjustments", "credit_received", "credit_transferred", "credit_refunded", "reserved_for_payment", "cash_due"].map(key => item.financial_summary ? Number(item.financial_summary[key as keyof FinancialSummary] || 0) : null), item.ordencompraid ? "Con OC/OS" : "Sin OC/OS", item.direct_admission?.reason || ""]);
       });
       sheet.getRow(1).font = { bold: true }; sheet.views = [{ state: "frozen", ySplit: 1 }];
       sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columnCount } }; sheet.columns.forEach((column) => { column.width = 23; });
-      [2, 3, 4, 7, 13].forEach((column) => { sheet.getColumn(column).numFmt = "@"; });
-      [6, 14, 15, 22, 23, 24, 25, 26].forEach((column) => { sheet.getColumn(column).numFmt = '#,##0.00'; });
-      [19, 20].forEach((column) => { sheet.getColumn(column).numFmt = '0.00%'; });
+      [2, 3, 4, 7, 14].forEach((column) => { sheet.getColumn(column).numFmt = "@"; });
+      [6, 15, 16, 23, 24, 25, 26, 27].forEach((column) => { sheet.getColumn(column).numFmt = '#,##0.00'; });
+      [20, 21].forEach((column) => { sheet.getColumn(column).numFmt = '0.00%'; });
       [8, 11].forEach((column) => { sheet.getColumn(column).width = 38; });
       const invoiceDetails = await fetchExpedientInvoiceDetails(filteredExpedients.flatMap((item) => item.factura ? [item.factura] : []));
       const detailsSheet = workbook.addWorksheet("Detalle de documentos");
@@ -845,10 +847,10 @@ const Expedients = () => {
       detailsSheet.getColumn(13).width = 65;
       detailsSheet.getColumn(15).numFmt = "0.######"; [16, 17, 18, 19, 24, 25, 26, 27, 28].forEach((column) => { detailsSheet.getColumn(column).numFmt = "#,##0.00"; });
       [21, 22].forEach((column) => { detailsSheet.getColumn(column).numFmt = "0.00%"; });
-      styleExcelWorksheet(sheet, { widths: [19, 23, 14, 18, 15, 20, 19, 45, 20, 29, 32, 15, 20, 20, 20, 25, 25, 16, 20, 20, 36, 22, 22, 22, 25, 22, 30], statusColumn: 16 });
+      styleExcelWorksheet(sheet, { widths: [19, 23, 14, 18, 15, 20, 19, 45, 20, 29, 32, 24, 15, 20, 20, 20, 25, 25, 16, 20, 20, 36, 22, 22, 22, 25, 22, 30], statusColumn: 17 });
       styleExcelWorksheet(detailsSheet, { widths: [15, 20, 14, 18, 20, 45, 19, 23, 24, 24, 24, 24, 64, 18, 18, 22, 20, 22, 22, 15, 24, 24, 36, 24, 24, 24, 27, 24, 32] });
       detailsSheet.getCell("U1").note = "Los descuentos y el neto son importes del comprobante completo, repetidos por ítem. No sume estas columnas por línea; use la hoja Expedientes.";
-      [28, 29, 30, 31, 32, 33, 35, 36, 37, 38, 39].forEach(column => { sheet.getColumn(column).numFmt = "#,##0.00"; });
+      [29, 30, 31, 32, 33, 34, 36, 37, 38, 39, 40].forEach(column => { sheet.getColumn(column).numFmt = "#,##0.00"; });
       const adjustmentsSheet = workbook.addWorksheet("Ajustes NC ND");
       adjustmentsSheet.addRow(["Expediente", "OC/OS original", "Documento afectado", "Tipo", "Documento", "Moneda", "Importe", "Neto", "Estado del ajuste", "Motivo", "Fecha de registro"]);
       filteredExpedients.forEach(item => (item.adjustments_data || []).forEach(adjustment => {
