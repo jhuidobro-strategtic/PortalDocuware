@@ -27,7 +27,13 @@ export const findVehicleByPlate = (plate: string, vehicles: VehicleCostCenters[]
   const matches = vehicles.filter((vehicle) =>
     normalizePlate(vehicle.placa?.trim() || vehicle.no_vehiculo || "") === normalized
   );
-  return matches.length === 1 ? matches[0] : undefined;
+  const first = matches[0];
+  if (!first) return undefined;
+  // Historical records may repeat a plate. Only use a common, unambiguous mapping.
+  return matches.every((vehicle) =>
+    (vehicle.centro_costo_1?.centroid ?? null) === (first.centro_costo_1?.centroid ?? null) &&
+    (vehicle.centro_costo_2?.centroid ?? null) === (first.centro_costo_2?.centroid ?? null)
+  ) ? first : undefined;
 };
 
 export const applyVehicleCostCenters = (
