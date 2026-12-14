@@ -36,6 +36,7 @@ import AttachmentOrderList, { arrangeAttachments } from "../../../components/com
 import TableActionsMenu from "../../../components/common/TableActionsMenu";
 import { API_BASE_URL, buildApiUrl } from "../../../helpers/api-url";
 import { getApiErrorMessage } from "../../../helpers/api-error-message";
+import { expedientOrderReference, mergeExpedientClosure } from "../orderReference";
 import { getNumberLocale } from "../../../common/locale";
 import { fetchExpedientInvoiceDetails } from "../invoiceDetailsExport";
 import { styleExcelWorksheet } from "../../../helpers/excel-styles";
@@ -812,13 +813,13 @@ const Expedients = () => {
         const invoice = item.factura;
         const paymentCondition = item.ordencompra?.paymentCondition;
         const paymentLabel = paymentCondition && typeof paymentCondition === "object" ? (paymentCondition.descripcion || "").trim().toUpperCase() : "";
-        const orderParts = /^(OC|OS)-(\d{4})-(\d+)$/.exec((item.ordencompra?.orderNo || "").trim());
+        const orderReference = expedientOrderReference(item.ordencompra);
         const series = invoice?.documentserial || item.adjustment_note_data?.series || "";
         const number = invoice?.documentnumber || item.adjustment_note_data?.number || "";
         const documentType = invoice?.documenttype?.tipo ||
           ({ CREDIT: "Nota de crédito", NC: "Nota de crédito", DEBIT: "Nota de débito", ND: "Nota de débito" } as Record<string, string>)[item.adjustment_note_data?.kind || ""] || invoice?.sourceKind || "";
         sheet.addRow([item.ordencompra?.createAt ? moment(item.ordencompra.createAt).format("DD/MM/YYYY") : "",
-          orderParts?.[1] || "", orderParts?.[2] || "", orderParts?.[3] || "", invoice?.currency || "", invoice ? Number(invoice.totalamount) : null,
+          orderReference.type, orderReference.series, orderReference.number, invoice?.currency || "", invoice ? Number(invoice.totalamount) : null,
           invoice?.suppliernumber || "", invoice?.suppliername || getPurchaseOrderSupplierLabel(item.ordencompra),
           invoice?.documentdate ? moment(invoice.documentdate).format("DD/MM/YYYY") : "", documentType, [series, number].filter(Boolean).join(" - "), paymentLabel,
           item.expedienteid, documentExportCode(invoice, item.adjustment_note_data?.kind), invoice ? Number(invoice.amount) : null, invoice ? Number(invoice.taxamount) : null, getPaymentStatus(item),
@@ -1197,7 +1198,7 @@ const Expedients = () => {
       syncExpedientsCollection(
         expedients.map((expedient) =>
           expedient.expedienteid === expedientToClose.expedienteid
-            ? { ...expedient, ...payload.data }
+            ? mergeExpedientClosure(expedient, payload.data)
             : expedient
         )
       );
@@ -1677,7 +1678,7 @@ const Expedients = () => {
                               </td>
                               <td style={{ whiteSpace: "normal" }} className="text-center">
                                 <div className="fw-semibold">
-                                  {expedient.ordencompra?.orderNo || expedient.reference_code ||
+                                  {expedientOrderReference(expedient.ordencompra).label || expedient.reference_code ||
                                     (expedient.ordencompraid
                                       ? `#${expedient.ordencompraid}`
                                       : "Sin OC/OS")}
