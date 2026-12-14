@@ -1,4 +1,5 @@
 import { Document, DocumentDetail } from "../types/list.types";
+import { matchOrderInvoiceDetails } from "./matchOrderInvoiceDetails";
 import {
   SelectOption,
   SunatInvoicePayload,
@@ -276,6 +277,9 @@ export const buildPurchaseOrderPayload = (
   createdBy: Number(values.createdBy),
   details: details.map((detail) => ({
     item_code: detail.item_code?.trim() || "",
+    accounting_code: detail.accounting_code || "",
+    centro_costo_1_id: detail.centro_costo_1_id ?? null,
+    centro_costo_2_id: detail.centro_costo_2_id ?? null,
     descriptionItem: detail.descriptionItem.trim(),
     quantity: Number(detail.quantity),
     unitPrice: Number(detail.unitPrice).toFixed(2),
@@ -300,8 +304,14 @@ export const requiredFields: OrderCFieldName[] = [
 ];
 
 
-export const applySavedItemCodes = (lines: OrderCDetailFormValues[], saved: DocumentDetail[]) => lines.map((line) => {
-  const matches = saved.filter((item) => item.description?.trim() === line.descriptionItem.trim() &&
-    Number(item.quantity) === Number(line.quantity) && Number(item.unit_value) === Number(line.unitPrice));
-  return matches.length === 1 ? { ...line, item_code: matches[0].item_code ?? line.item_code } : line;
-});
+export const applySavedItemCodes = (lines: OrderCDetailFormValues[], saved: DocumentDetail[]) => {
+  const matches = matchOrderInvoiceDetails(lines, saved);
+  return lines.map((line, index) => {
+    const item = matches[index];
+    return item ? { ...line, item_code: item.item_code ?? line.item_code,
+      accounting_code: item.accounting_code || "",
+      centro_costo_1_id: item.centro_costo_1?.centroid ?? item.costCenter1 ?? null,
+      centro_costo_2_id: item.centro_costo_2?.centroid ?? item.costCenter2 ?? null,
+    } : line;
+  });
+};

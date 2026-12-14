@@ -28,3 +28,19 @@ test("different descriptions do not share unrelated cost centers", () => {
   expect(resolvePurchaseOrderCostCenters([{ ...line(1), descriptionItem: "Otro servicio" }], [invoice(1, "FIRST")]))
     .toEqual([{ costCenter1: undefined, costCenter2: undefined }]);
 });
+
+test("F003-6535 recovers unique centers despite historical truncated quantities and row order", () => {
+  const quantities = [211.37, 4.69, 288.72, 302.77, 308.62, 296.02, 301.60];
+  const codes = ['03TN00111', '03TN00101', '03TN00101', '03TN00097', '03TN00096', '03TN00102', '03TN00098'];
+  const saved = quantities.map((q, index) => invoice(Math.floor(q), codes[index])).reverse();
+  expect(resolvePurchaseOrderCostCenters(quantities.map(line), saved).map(item => item.costCenter1)).toEqual(codes);
+});
+
+test("stored order centers take priority and work without invoice details", () => {
+  expect(resolvePurchaseOrderCostCenters([{ ...line(1), centro_costo_1_code: 'SNAPSHOT1', centro_costo_2_code: 'SNAPSHOT2' }], []))
+    .toEqual([{ costCenter1: 'SNAPSHOT1', costCenter2: 'SNAPSHOT2' }]);
+});
+
+test("duplicate exact lines with different vehicles remain ambiguous", () => {
+  expect(resolvePurchaseOrderCostCenters([line(1)], [invoice(1, 'FIRST'), invoice(1, 'SECOND')])[0].costCenter1).toBeUndefined();
+});

@@ -204,6 +204,9 @@ export const useOrderC = () => {
         if (!response.ok || !Array.isArray(rows) || !rows.length) throw new Error("No se encontraron detalles guardados para este comprobante.");
         setDetails(rows.filter((item) => !item.document || Number(item.document) === source.documentid).map((item) => ({
           id: String(item.detailid), item_code: item.item_code || "", descriptionItem: item.description || "",
+          accounting_code: item.accounting_code || "",
+          centro_costo_1_id: item.centro_costo_1?.centroid ?? null,
+          centro_costo_2_id: item.centro_costo_2?.centroid ?? null,
           quantity: String(Number(item.quantity)), unitPrice: String(item.unit_value),
           storedTotal: (Number(item.total_value) + Number(item.tax_value)).toFixed(2),
         })));

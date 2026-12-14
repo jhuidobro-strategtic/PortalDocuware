@@ -24,6 +24,9 @@ export interface SessionUser {
 }
 
 export interface OrderCDetailFormValues {
+  accounting_code?: string;
+  centro_costo_1_id?: number | null;
+  centro_costo_2_id?: number | null;
   id: string;
   item_code?: string;
   descriptionItem: string;
