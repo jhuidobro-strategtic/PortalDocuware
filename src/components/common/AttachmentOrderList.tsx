@@ -29,11 +29,12 @@ interface Props<T> {
   render: (item: T, index: number) => ReactNode;
   endpoint: string;
   canReorder: boolean;
+  onBusyChange?: (busy: boolean) => void;
   onSaved: (order: string[], standard?: string[]) => void;
 }
 
 export default function AttachmentOrderList<T>({
-  items, order = [], standard, category, itemKey, itemName, render, endpoint, canReorder, onSaved,
+  items, order = [], standard, category, itemKey, itemName, render, endpoint, canReorder, onSaved, onBusyChange,
 }: Props<T>) {
   const [draft, setDraft] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -54,6 +55,7 @@ export default function AttachmentOrderList<T>({
 
   const save = async (reset = false) => {
     setSaving(true);
+    onBusyChange?.(true);
     setError("");
     try {
       const response = await fetch(buildApiUrl(endpoint), {
@@ -72,6 +74,7 @@ export default function AttachmentOrderList<T>({
       setError(failure instanceof Error ? failure.message : "No se pudo guardar el orden.");
     } finally {
       setSaving(false);
+      onBusyChange?.(false);
     }
   };
 

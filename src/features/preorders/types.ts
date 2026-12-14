@@ -6,6 +6,7 @@ export interface PreOrderDraft {
     extraction?: { warnings?: string[]; currency?: string; total?: string | null } };
 }
 export interface PreOrder extends PreOrderDraft {
+  attachment_order?: string[];
   payment?: PreOrderPayment;
   id: number; status: "DRAFT" | "PENDING" | "JR_SIGNED" | "REJECTED" | "WAITING_INVOICE" | "CONVERTED" | "CANCELLED";
   missing_fields?: string[];

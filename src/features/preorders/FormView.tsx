@@ -8,6 +8,7 @@ import PreOrderForm, { PreOrderOptions } from "./PreOrderForm";
 import { fetchPreOrderCostCenters, getPreOrders, savePreOrder } from "./services";
 import type { PreOrder, PreOrderDraft } from "./types";
 import "./PreOrders.css";
+import PreOrderDocuments from "./PreOrderDocuments";
 
 const PreOrderFormView = () => {
   const { preOrderId } = useParams<{ preOrderId: string }>();
@@ -53,6 +54,10 @@ const PreOrderFormView = () => {
             <h4 className="mb-0">Vista previa del documento</h4>
             {previewUrl && <a href={previewUrl} target="_blank" rel="noopener noreferrer">Abrir PDF <i className="ri-external-link-line" aria-hidden="true" /></a>}
           </div>
+          {row && row.files.length > 0 && <div className="expedient-drawer-list mb-3">
+            <h5>Documentos de sustento</h5>
+            <PreOrderDocuments row={row} userId={userId} onChanged={setRow} />
+          </div>}
           {previewUrl ? <iframe title="Documento original de la preorden" src={previewUrl} className="preorder-source-preview w-100 border rounded" />
             : <div className="preorder-preview-empty text-muted">Seleccione el documento de sustento PDF para visualizarlo aquí.</div>}
         </CardBody></Card>
