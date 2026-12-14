@@ -40,7 +40,7 @@ import { expedientOrderReference, mergeExpedientClosure } from "../orderReferenc
 import { getNumberLocale } from "../../../common/locale";
 import { fetchExpedientInvoiceDetails } from "../invoiceDetailsExport";
 import { styleExcelWorksheet } from "../../../helpers/excel-styles";
-import { accountingExportHeaders, accountingExportValues, documentExportCode } from "../accountingExport";
+import { accountingExportHeaders, accountingExportValues, documentExportCode, noteReferenceExportHeaders, noteReferenceExportValues } from "../accountingExport";
 import { downloadBlob } from "../../../helpers/download-blob";
 import { matchesDateRange, matchesName } from "../../../helpers/document-list-filters";
 import "./Expedients.css";
@@ -808,7 +808,7 @@ const Expedients = () => {
       sheet.addRow(["Fecha De Orden", "ORDEN", "SERIE", "NUMERO", "MONEDA", "Monto", "Ruc", "Razón Social", "Fecha Documento", "Tipo Documento", "Documento (Serie - Numero)", "CONDICIÓN DE PAGO",
         "Expediente", "Código de documento", "Subtotal", "IGV", "Estado", "Fecha de registro", "Documentos", ...accountingExportHeaders,
         "ND aprobadas", "NC aprobadas", "Total ajustado", "Neto ajustado", "Pagos registrados", "Saldo pendiente / a favor", "Ajustes pendientes",
-        "Saldo aplicado de otros documentos", "Saldo transferido", "Dinero devuelto por proveedor", "Reservado para este pago", "Desembolso pendiente", "Origen del expediente", "Motivo sin OC/OS"]);
+        "Saldo aplicado de otros documentos", "Saldo transferido", "Dinero devuelto por proveedor", "Reservado para este pago", "Desembolso pendiente", "Origen del expediente", "Motivo sin OC/OS", ...noteReferenceExportHeaders]);
       filteredExpedients.forEach((item) => {
         const invoice = item.factura;
         const paymentCondition = item.ordencompra?.paymentCondition;
@@ -824,7 +824,7 @@ const Expedients = () => {
           invoice?.documentdate ? moment(invoice.documentdate).format("DD/MM/YYYY") : "", documentType, [series, number].filter(Boolean).join(" - "), paymentLabel,
           item.expedienteid, documentExportCode(invoice, item.adjustment_note_data?.kind), invoice ? Number(invoice.amount) : null, invoice ? Number(invoice.taxamount) : null, getPaymentStatus(item),
           moment(item.createat).format("DD/MM/YYYY HH:mm"), item.expediente_documentos?.length || 0, ...accountingExportValues(invoice),
-          ...["approved_debits", "approved_credits", "adjusted_total", "adjusted_net", "settled_amount", "balance", "pending_adjustments", "credit_received", "credit_transferred", "credit_refunded", "reserved_for_payment", "cash_due"].map(key => item.financial_summary ? Number(item.financial_summary[key as keyof FinancialSummary] || 0) : null), item.ordencompraid ? "Con OC/OS" : "Sin OC/OS", item.direct_admission?.reason || ""]);
+          ...["approved_debits", "approved_credits", "adjusted_total", "adjusted_net", "settled_amount", "balance", "pending_adjustments", "credit_received", "credit_transferred", "credit_refunded", "reserved_for_payment", "cash_due"].map(key => item.financial_summary ? Number(item.financial_summary[key as keyof FinancialSummary] || 0) : null), item.ordencompraid ? "Con OC/OS" : "Sin OC/OS", item.direct_admission?.reason || "", ...noteReferenceExportValues(item)]);
       });
       sheet.getRow(1).font = { bold: true }; sheet.views = [{ state: "frozen", ySplit: 1 }];
       sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columnCount } }; sheet.columns.forEach((column) => { column.width = 23; });
@@ -834,7 +834,7 @@ const Expedients = () => {
       [8, 11].forEach((column) => { sheet.getColumn(column).width = 38; });
       const invoiceDetails = await fetchExpedientInvoiceDetails(filteredExpedients.flatMap((item) => item.factura ? [item.factura] : []));
       const detailsSheet = workbook.addWorksheet("Detalle de documentos");
-      detailsSheet.addRow(["Expediente", "Código de documento", "Serie", "Número", "Fecha de documento", "Proveedor", "RUC", "OC/OS / Nota", "Código del ítem (proveedor)", "Cuenta contable", "Código centro de costo 1", "Código centro de costo 2", "Descripción", "Unidad", "Cantidad", "Valor unitario", "IGV", "Valor de venta", "Total con IGV", "Moneda", ...accountingExportHeaders.map((header) => `${header} del comprobante`), "Origen del expediente", "Motivo sin OC/OS"]);
+      detailsSheet.addRow(["Expediente", "Código de documento", "Serie", "Número", "Fecha de documento", "Proveedor", "RUC", "OC/OS / Nota", "Código del ítem (proveedor)", "Cuenta contable", "Código centro de costo 1", "Código centro de costo 2", "Descripción", "Unidad", "Cantidad", "Valor unitario", "IGV", "Valor de venta", "Total con IGV", "Moneda", ...accountingExportHeaders.map((header) => `${header} del comprobante`), "Origen del expediente", "Motivo sin OC/OS", ...noteReferenceExportHeaders]);
       filteredExpedients.forEach((item) => {
         const invoice = item.factura;
         if (!invoice) return;
@@ -842,7 +842,7 @@ const Expedients = () => {
           detailsSheet.addRow([item.expedienteid, documentExportCode(invoice), invoice.documentserial, invoice.documentnumber, moment(invoice.documentdate).format("DD/MM/YYYY"),
             invoice.suppliername, invoice.suppliernumber, item.ordencompra?.orderNo || item.reference_code || "", detail.item_code || "", detail.accounting_code || "", detail.centro_costo_1?.centrocodigo || "", detail.centro_costo_2?.centrocodigo || "", detail.description || "",
             detail.unit_measure_description || "", Number(detail.quantity), Number(detail.unit_value), Number(detail.tax_value),
-            Number(detail.total_value), Number(detail.total_value) + Number(detail.tax_value), invoice.currency || "", ...accountingExportValues(invoice), item.ordencompraid ? "Con OC/OS" : "Sin OC/OS", item.direct_admission?.reason || ""]);
+            Number(detail.total_value), Number(detail.total_value) + Number(detail.tax_value), invoice.currency || "", ...accountingExportValues(invoice), item.ordencompraid ? "Con OC/OS" : "Sin OC/OS", item.direct_admission?.reason || "", ...noteReferenceExportValues(item)]);
         });
       });
       detailsSheet.getRow(1).font = { bold: true }; detailsSheet.views = [{ state: "frozen", ySplit: 1 }];
@@ -1683,7 +1683,7 @@ const Expedients = () => {
                                       ? `#${expedient.ordencompraid}`
                                       : "Sin OC/OS")}
                                 </div>
-                                {expedient.adjustment_note_data && <div className="text-muted small">{expedient.adjustment_note_data.series}-{expedient.adjustment_note_data.number}</div>}
+                                {expedient.adjustment_note_data && <div className="text-muted small">{expedient.adjustment_note_data.kind} original: {expedient.adjustment_note_data.series}-{expedient.adjustment_note_data.number}</div>}
                                 {expedient.ordencompra && (
                                   <>
                                     <div className="text-muted small">

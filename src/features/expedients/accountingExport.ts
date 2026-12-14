@@ -1,5 +1,15 @@
 import type { Document } from "../documents/types/list.types";
 
+export const noteReferenceExportHeaders = ["Referencia interna NC/ND", "NC/ND original (Serie - Número)"];
+
+export function noteReferenceExportValues(item: {
+  reference_code?: string | null;
+  adjustment_note_data?: { series?: string; number?: string } | null;
+}): string[] {
+  return [item.reference_code || "", item.adjustment_note_data
+    ? [item.adjustment_note_data.series, item.adjustment_note_data.number].filter(Boolean).join(" - ") : ""];
+}
+
 type Invoice = Pick<Document, "documenttype"> & Partial<Pick<Document, "sourceKind" | "accounting_adjustment" | "withholdingamount" | "totalamount">>;
 
 export function documentExportCode(invoice?: Invoice | null, noteKind?: string): string {
