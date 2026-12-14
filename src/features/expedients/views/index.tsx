@@ -35,6 +35,7 @@ import { hasPermission } from "../../../helpers/portal-access";
 import AttachmentOrderList, { arrangeAttachments } from "../../../components/common/AttachmentOrderList";
 import TableActionsMenu from "../../../components/common/TableActionsMenu";
 import { API_BASE_URL, buildApiUrl } from "../../../helpers/api-url";
+import { getApiErrorMessage } from "../../../helpers/api-error-message";
 import { getNumberLocale } from "../../../common/locale";
 import { fetchExpedientInvoiceDetails } from "../invoiceDetailsExport";
 import { styleExcelWorksheet } from "../../../helpers/excel-styles";
@@ -591,6 +592,7 @@ const Expedients = () => {
   const [closingExpedient, setClosingExpedient] = useState(false);
   const [documentPendingDelete, setDocumentPendingDelete] =
     useState<ExpedientDocumentPendingDelete | null>(null);
+  const [documentDeleteError, setDocumentDeleteError] = useState("");
   const [deletingDocumentId, setDeletingDocumentId] = useState<number | null>(
     null
   );
@@ -1093,6 +1095,7 @@ const Expedients = () => {
       return;
     }
 
+    setDocumentDeleteError("");
     setDocumentPendingDelete({
       expedientId,
       expedientDocument,
@@ -1105,6 +1108,7 @@ const Expedients = () => {
     }
 
     setDocumentPendingDelete(null);
+    setDocumentDeleteError("");
   };
 
   const removeDeletedDocumentFromState = useCallback(
@@ -1229,6 +1233,7 @@ const Expedients = () => {
 
     const { expedientId, expedientDocument } = documentPendingDelete;
 
+    setDocumentDeleteError("");
     setDeletingDocumentId(expedientDocument.expedientedocid);
 
     try {
@@ -1249,8 +1254,7 @@ const Expedients = () => {
 
       if (!response.ok || payload?.success === false) {
         throw new Error(
-          payload?.message ||
-            t("Unable to delete the selected expedient document.")
+          getApiErrorMessage(payload, t("Unable to delete the selected expedient document."))
         );
       }
 
@@ -1284,7 +1288,7 @@ const Expedients = () => {
         deleteError instanceof Error
           ? deleteError.message
           : t("Unable to delete the selected expedient document.");
-      pushFloatingAlert("danger", message);
+      setDocumentDeleteError(message);
     } finally {
       setDeletingDocumentId(null);
     }
@@ -2190,6 +2194,11 @@ const Expedients = () => {
               name: documentPendingDelete?.expedientDocument.filename || "-",
             })}
           </p>
+          {documentDeleteError && (
+            <div className="alert alert-danger mt-3 mb-0" role="alert" style={{ whiteSpace: "pre-line" }}>
+              {documentDeleteError}
+            </div>
+          )}
         </ModalBody>
         <ModalFooter>
           <Button
