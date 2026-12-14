@@ -440,7 +440,9 @@ const Folders = () => {
 
                                   <div className="d-flex align-items-center gap-2">
                                     {(job.status === "needs_review" || job.status.startsWith("failed_")) && <button type="button" className="btn btn-sm btn-light" disabled={retryingJobId !== null} onClick={() => retryJob(job.id)}>{retryingJobId === job.id ? "Reintentando..." : "Reintentar"}</button>}
-                                    {job.documentid && <Link className="btn btn-sm btn-light" to={`/documents/order-c/${job.documentid}`}>Crear OC/OS</Link>}
+                                    {job.documentid && hasPermission("documents.edit") && hasPermission("orders.create") && (
+                                      <Link className="btn btn-sm btn-light" to={`/documents/edit/${job.documentid}`} title="Revisar y editar el documento antes de generar la OC/OS">Crear OC/OS</Link>
+                                    )}
                                     {job.r2_url && (
                                       <a
                                         href={job.r2_url}
