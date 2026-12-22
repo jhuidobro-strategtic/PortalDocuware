@@ -564,6 +564,7 @@ const Expedients = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [nameFilter, setNameFilter] = useState("");
   const [entryFilter, setEntryFilter] = useState("");
+  const [paymentStateFilter, setPaymentStateFilter] = useState("");
   const [dateFrom, setDateFrom] = useState(""); const [dateTo, setDateTo] = useState("");
   const [exporting, setExporting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -605,10 +606,13 @@ const Expedients = () => {
   const sessionUser = getCurrentSessionUser();
   const [paymentTarget, setPaymentTarget] = useState<Expedient | null>(null);
   const [paymentPreview, setPaymentPreview] = useState<FinancialSummary | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const paymentRequestKey = useRef('');
   const [loadingPaymentPreview, setLoadingPaymentPreview] = useState(false);
   const paymentPreviewId = paymentTarget?.expedienteid;
   useEffect(() => {
     setPaymentPreview(null);
+    setPaymentAmount(''); paymentRequestKey.current = crypto.randomUUID();
     if (!paymentPreviewId) { setLoadingPaymentPreview(false); return; }
     const controller = new AbortController(); setLoadingPaymentPreview(true); setPaymentError("");
     void fetch(buildApiUrl(`expedientes/${paymentPreviewId}/payment/`), { signal: controller.signal }).then(async response => {
@@ -707,10 +711,11 @@ const Expedients = () => {
       const response = await fetch(buildApiUrl(`expedientes/${paymentTarget.expedienteid}/payment/`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_id: sessionUser.id, password: paymentPassword, expected_cash_amount: paymentPreview.cash_due || paymentPreview.balance }),
+        body: JSON.stringify({ user_id: sessionUser.id, password: paymentPassword, expected_cash_amount: paymentPreview.cash_due || paymentPreview.balance,
+          amount: paymentAmount || paymentPreview.cash_due || paymentPreview.balance, request_key: paymentRequestKey.current }),
       });
       const result = await response.json();
-      if (!response.ok || !result.paid_at) {
+      if (!response.ok || !result.financial_summary) {
         throw new Error(result.detail || "No se pudo confirmar el pago.");
       }
       const payment = { paid_at: result.paid_at, paid_by: result.paid_by, financial_summary: result.financial_summary };
@@ -787,6 +792,7 @@ const Expedients = () => {
     const term = searchTerm.trim().toLowerCase();
 
     return expedients.filter((expedient) => {
+      if (paymentStateFilter && getPaymentStatus(expedient) !== paymentStateFilter) return false;
       if ((entryFilter === "WITH_ORDER" && !expedient.ordencompraid) || (entryFilter === "WITHOUT_ORDER" && expedient.ordencompraid)) return false;
       if (!matchesDateRange(expedient.factura?.documentdate, dateFrom, dateTo) ||
           !matchesName([expedient.factura?.suppliername, getPurchaseOrderSupplierLabel(expedient.ordencompra)], nameFilter)) return false;
@@ -798,7 +804,7 @@ const Expedients = () => {
         statusLabel.toLowerCase().includes(term)
       );
     });
-  }, [expedients, searchTerm, nameFilter, dateFrom, dateTo, entryFilter]);
+  }, [expedients, searchTerm, nameFilter, dateFrom, dateTo, entryFilter, paymentStateFilter]);
 
   const exportExcel = async () => {
     setExporting(true);
@@ -1504,9 +1510,10 @@ const Expedients = () => {
             <div className="d-flex flex-wrap align-items-end gap-3 mb-3">
               <div><Label htmlFor="exp-name">Nombre del proveedor</Label><Input id="exp-name" placeholder="Buscar por nombre..." value={nameFilter} onChange={(event) => { setNameFilter(event.target.value); setCurrentPage(1); }} /></div>
               <div><Label htmlFor="exp-entry-type">Origen</Label><Input id="exp-entry-type" type="select" value={entryFilter} onChange={event => { setEntryFilter(event.target.value); setCurrentPage(1); }}><option value="">Todos</option><option value="WITH_ORDER">Con OC/OS</option><option value="WITHOUT_ORDER">Sin OC/OS</option></Input></div>
+              <div><Label htmlFor="exp-payment-state">Estado de pago</Label><Input id="exp-payment-state" type="select" value={paymentStateFilter} onChange={event => { setPaymentStateFilter(event.target.value); setCurrentPage(1); }}><option value="">Todos</option>{['Pendiente de pago', 'Adelanto', 'Pagado', 'Saldo a favor'].map(state => <option key={state} value={state}>{state}</option>)}</Input></div>
               <div><Label htmlFor="exp-date-from">Fecha de factura desde</Label><Input id="exp-date-from" type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => { setDateFrom(event.target.value); setCurrentPage(1); }} /></div>
               <div><Label htmlFor="exp-date-to">Fecha de factura hasta</Label><Input id="exp-date-to" type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setCurrentPage(1); }} /></div>
-              {(nameFilter || dateFrom || dateTo || searchTerm || entryFilter) && <Button color="light" onClick={() => { setNameFilter(""); setDateFrom(""); setDateTo(""); setSearchTerm(""); setEntryFilter(""); setCurrentPage(1); }}>Limpiar filtros</Button>}
+              {(nameFilter || dateFrom || dateTo || searchTerm || entryFilter || paymentStateFilter) && <Button color="light" onClick={() => { setNameFilter(""); setDateFrom(""); setDateTo(""); setSearchTerm(""); setEntryFilter(""); setPaymentStateFilter(''); setCurrentPage(1); }}>Limpiar filtros</Button>}
             </div>
             {dateFrom && dateTo && dateFrom > dateTo && <div className="alert alert-warning" role="alert">La fecha inicial debe ser anterior o igual a la fecha final.</div>}
             {loading && (
@@ -2147,7 +2154,7 @@ const Expedients = () => {
       <Modal isOpen={!!paymentTarget} toggle={confirmingPayment ? undefined : dismissPayment}
         backdrop={confirmingPayment ? "static" : true} keyboard={!confirmingPayment} centered>
         <form onSubmit={(event) => { event.preventDefault(); void confirmPayment(); }}>
-          <ModalHeader toggle={confirmingPayment ? undefined : dismissPayment}>Marcar como pagado</ModalHeader>
+          <ModalHeader toggle={confirmingPayment ? undefined : dismissPayment}>Registrar pago o adelanto</ModalHeader>
           <ModalBody>
             <p>Confirma el pago del expediente {paymentTarget?.expedienteid} con tu contraseña.</p>
             {paymentTarget && <>
@@ -2155,6 +2162,7 @@ const Expedients = () => {
               {loadingPaymentPreview ? <p><Spinner tag="span" size="sm" /> Consultando desembolso actual…</p> : paymentPreview && <>
                 <p>Saldo reservado para aplicar: <strong>{formatAmount(paymentPreview.reserved_for_payment || "0", numberLocale)}</strong></p>
                 <p>Desembolso pendiente: <strong>{formatAmount(paymentPreview.cash_due || paymentPreview.balance, numberLocale)}</strong></p>
+                {Number(paymentPreview.cash_due || paymentPreview.balance) > 0 && <><Label for="expedient-payment-amount">Importe a abonar</Label><Input id="expedient-payment-amount" type="number" min="0.01" max={paymentPreview.cash_due || paymentPreview.balance} step="0.01" value={paymentAmount || paymentPreview.cash_due || paymentPreview.balance} onChange={event => setPaymentAmount(event.target.value)} disabled={confirmingPayment} /><small className="d-block text-muted mb-3">Puede abonar una parte y registrar el resto después. Las constancias se adjuntan desde los documentos del expediente.</small></>}
                 {paymentPreview.pending_adjustments > 0 && <p className="text-warning">Complete la aprobación o rechazo de los ajustes pendientes antes de pagar.</p>}
               </>}
               <small className="text-muted d-block mb-3">Los importes se vuelven a validar en el servidor al confirmar el pago.</small>
