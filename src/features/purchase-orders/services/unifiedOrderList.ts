@@ -4,7 +4,9 @@ import { intelligentSearch } from '../../../helpers/search-utils';
 
 export interface PreOrderFilters { type: string; state: string; signer: string; search: string; payment?: string; }
 export const matchesPreOrderPayment = (payment: PreOrder['payment'] | null | undefined, filter: string) =>
-  filter === 'all' || (Boolean(payment) && payment!.is_paid === (filter === 'paid'));
+  filter === 'all' || (filter === 'advance' ? !payment?.is_paid && Number(payment?.paid_amount || 0) > 0
+    : filter === 'pending_invoice' ? Boolean(payment?.pending_invoice)
+    : filter === 'paid' ? Boolean(payment?.is_paid) : filter === 'unpaid' ? !payment?.is_paid : false);
 export function filterPreOrderRows(rows: PreOrder[], filters: PreOrderFilters) {
   if (!['all', 'PRE'].includes(filters.type)) return [];
   return rows.filter((row) => {

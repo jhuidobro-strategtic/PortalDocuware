@@ -1,4 +1,5 @@
 import { styleExcelWorksheet } from "../../../helpers/excel-styles";
+import LinkInvoice from "../../preorders/LinkInvoice";
 import { hasPermission } from "../../../helpers/portal-access";
 import AttachmentOrderList from "../../../components/common/AttachmentOrderList";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -544,6 +545,8 @@ const PurchaseOrderDetails = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [purchaseStateFilter, setPurchaseStateFilter] = useState("all");
   const [preOrderPaymentFilter, setPreOrderPaymentFilter] = useState("all");
+  const [linkPreOrder, setLinkPreOrder] = useState<PreOrder | null>(null);
+  const [ordersRevision, setOrdersRevision] = useState(0);
   const [preOrderPaymentModal, setPreOrderPaymentModal] = useState<{ row: PreOrder; reverse?: boolean } | null>(null);
   const [signerFilter, setSignerFilter] = useState("all");
   const [orderTypeFilter, setOrderTypeFilter] = useState("all");
@@ -1815,12 +1818,14 @@ const PurchaseOrderDetails = () => {
     };
 
     fetchPurchaseOrders();
-  }, [t, sessionUser.id, sessionUser.approvalRole, isJuniorApprover]);
+  }, [t, sessionUser.id, sessionUser.approvalRole, isJuniorApprover, ordersRevision]);
 
 
   return (
     <React.Fragment>
       {preOrderPaymentModal && <PreOrderPaymentModal row={preOrderPaymentModal.row} reverse={preOrderPaymentModal.reverse} currencyLabel={currencyLookup[preOrderPaymentModal.row.order_data.currency] || preOrderPaymentModal.row.order_data.extraction?.currency || ""} onClose={() => setPreOrderPaymentModal(null)} onChanged={row => preOrderActions.current?.update(row)} />}
+      {linkPreOrder && sessionUser.id && <LinkInvoice row={linkPreOrder} userId={sessionUser.id} onClose={() => setLinkPreOrder(null)}
+        onUpdate={row => preOrderActions.current?.update(row)} onConverted={async () => { setOrdersRevision(value => value + 1); }} />}
       <div className="page-content">
         <Container fluid>
           <FloatingAlerts
@@ -1906,7 +1911,7 @@ const PurchaseOrderDetails = () => {
                     <div className="purchase-order-filter-control">
                       <span className="purchase-order-toolbar__label">Pago de preorden</span>
                       <Input type="select" aria-label="Pago de preorden" className="purchase-order-toolbar__select" value={preOrderPaymentFilter} onChange={event => { setPreOrderPaymentFilter(event.target.value); setCurrentPage(1); }}>
-                        <option value="all">Todos</option><option value="paid">Pagadas</option><option value="unpaid">Pendientes de pago</option>
+                        <option value="all">Todos</option><option value="paid">Pagadas</option><option value="unpaid">Pendientes de pago</option><option value="advance">Con adelanto</option><option value="pending_invoice">Abonos pendientes de factura</option>
                       </Input>
                     </div>
                     <div className="purchase-order-filter-control purchase-order-filter-control--signer">
@@ -1996,7 +2001,7 @@ const PurchaseOrderDetails = () => {
                         paginatedPurchaseOrders.map((entry) => {
                           if (entry.kind === 'preorder') return <PreOrderTableRow key={entry.key} row={entry.preorder} userId={sessionUser.id} approvalRole={sessionUser.approvalRole}
                             payment={paymentConditionLookup} currency={currencyLookup} store={storeLookup} busy={preOrderExport.loading}
-                            onOpen={(row, action) => preOrderActions.current?.open(row, action)} onPayment={(row, reverse) => setPreOrderPaymentModal({ row, reverse })} />;
+                            onOpen={(row, action) => preOrderActions.current?.open(row, action)} onPayment={(row, reverse) => setPreOrderPaymentModal({ row, reverse })} onLinkInvoice={setLinkPreOrder} />;
                           const purchaseOrder = entry.order;
                           const relatedDocument =
                             documentsByAssociatedNo[purchaseOrder.documentAssociatedNo] ??

@@ -26,7 +26,9 @@ const actions: Record<string, string> = {
 };
 
 export const permissionLabel = (key: string) =>
-  key === "preorders.reverse_payment" ? "Corregir marca de pago de preórdenes sin comprobante" :
+  key === "preorders.pay" ? "Registrar pagos, adelantos y constancias de preórdenes" :
+  key === "expedients.pay" ? "Registrar pagos y adelantos de expedientes" :
+  key === "preorders.reverse_payment" ? "Corregir pagos y adelantos de preórdenes" :
   key === "preorders.all" ? "Consultar todas las preórdenes" : actions[key.split(".")[1]] ?? key;
 
 export const roleNames: Record<string, string> = {

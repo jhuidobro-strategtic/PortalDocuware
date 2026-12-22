@@ -1,5 +1,4 @@
 import moment from 'moment';
-import { useNavigate } from 'react-router-dom';
 import TableActionsMenu from '../../../components/common/TableActionsMenu';
 import { hasPermission } from '../../../helpers/portal-access';
 import { PreOrder, stateLabels } from '../../preorders/types';
@@ -11,9 +10,9 @@ interface Props {
   payment: Record<number, string>; currency: Record<number, string>; store: Record<number, string>;
   busy: boolean; onOpen: (row: PreOrder, action: ReviewAction) => void;
   onPayment: (row: PreOrder, reverse?: boolean) => void;
+  onLinkInvoice?: (row: PreOrder) => void;
 }
-export default function PreOrderTableRow({ row, userId, approvalRole, payment, currency, store, busy, onOpen, onPayment }: Props) {
-  const navigate = useNavigate();
+export default function PreOrderTableRow({ row, userId, approvalRole, payment, currency, store, busy, onOpen, onPayment, onLinkInvoice }: Props) {
   const junior = row.junior_id === userId && ['JR', 'JUNIOR'].includes(approvalRole);
   const senior = row.senior_id === userId && approvalRole === 'SENIOR';
   const canSign = hasPermission('preorders.sign') && ((junior && row.status === 'PENDING') || (senior && ['PENDING', 'JR_SIGNED'].includes(row.status)));
@@ -24,9 +23,9 @@ export default function PreOrderTableRow({ row, userId, approvalRole, payment, c
       { id: `pre-view-${row.id}`, label: 'Ver preorden y documentos', icon: 'ri-folder-open-line', onClick: () => onOpen(row, 'view') },
       ...(canSign ? [{ id: `pre-sign-${row.id}`, label: `Firmar como ${junior ? 'Junior' : 'Senior'}`, icon: 'ri-quill-pen-line', onClick: () => onOpen(row, 'approve') }] : []),
       ...(senior && hasPermission('preorders.reject') && ['PENDING', 'JR_SIGNED'].includes(row.status) ? [{ id: `pre-reject-${row.id}`, label: 'Rechazar preorden', icon: 'ri-close-circle-line', tone: 'danger' as const, onClick: () => onOpen(row, 'reject') }] : []),
-      ...(row.status === 'WAITING_INVOICE' && hasPermission('preorders.read') ? [{ id: `pre-link-${row.id}`, label: 'Vincular comprobante', icon: 'ri-file-add-line', onClick: () => navigate('/pre-orders') }] : []),
-      ...(row.status === 'WAITING_INVOICE' && !row.payment?.is_paid && hasPermission('preorders.pay') ? [{ id: `pre-pay-${row.id}`, label: 'Marcar preorden como pagada', icon: 'ri-checkbox-circle-line', onClick: () => onPayment(row) }] : []),
-      ...(row.status === 'WAITING_INVOICE' && row.payment?.is_paid && hasPermission('preorders.reverse_payment') ? [{ id: `pre-unpay-${row.id}`, label: 'Corregir marca de pago', icon: 'ri-arrow-go-back-line', onClick: () => onPayment(row, true) }] : []),
+      ...(row.status === 'WAITING_INVOICE' && hasPermission('preorders.link') && onLinkInvoice ? [{ id: `pre-link-${row.id}`, label: 'Vincular factura y generar OC/OS', icon: 'ri-file-add-line', onClick: () => onLinkInvoice(row) }] : []),
+      { id: `pre-pay-${row.id}`, label: 'Pagos, adelantos y constancias', icon: 'ri-bank-card-line', onClick: () => onPayment(row) },
+      ...(row.status === 'WAITING_INVOICE' && Number(row.payment?.paid_amount || 0) > 0 && hasPermission('preorders.reverse_payment') ? [{ id: `pre-unpay-${row.id}`, label: 'Corregir pago registrado', icon: 'ri-arrow-go-back-line', onClick: () => onPayment(row, true) }] : []),
     ]} /></td>
     <td>#{row.id}</td><td><span className="badge bg-info-subtle text-info mb-1">Pre-Orden · {row.order_type === 'S' ? 'OS' : 'OC'}</span><div>{row.tracking_number || `PRE-PENDIENTE-${row.id}`}</div><small className="text-muted d-block purchase-order-table__subject">{row.title}</small></td>
     <td><PreOrderPaymentStatus payment={row.payment || unpaidPreOrderPayment} /></td>

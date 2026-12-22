@@ -38,3 +38,10 @@ test('filters paid and unpaid preorders without mixing signature status', () => 
   expect(filterPreOrderRows([paid, unpaid], { ...defaults, payment: 'paid' })).toEqual([paid]);
   expect(filterPreOrderRows([paid, unpaid], { ...defaults, payment: 'unpaid' })).toEqual([unpaid]);
 });
+
+test('filters partial advances and payments still awaiting an invoice', () => {
+  const advance = { ...rows[0], payment: {is_paid:false, paid_amount:'50.00', pending_invoice:true} };
+  const paid = { ...rows[2], payment: {is_paid:true, paid_amount:'100.00', pending_invoice:true} };
+  expect(filterPreOrderRows([advance,paid], {...defaults,payment:'advance'})).toEqual([advance]);
+  expect(filterPreOrderRows([advance,paid], {...defaults,payment:'pending_invoice'})).toEqual([advance,paid]);
+});

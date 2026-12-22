@@ -21,7 +21,7 @@ export default function PreOrderDocuments({ row, userId, onChanged, onBusyChange
   const canDelete = !busy && hasPermission("preorders.remove_attachment") && allowsDeletion("support") &&
     ["DRAFT", "PENDING", "REJECTED"].includes(row.status) && !row.junior_signed_at &&
     !row.approved_at && !row.converted_order_id;
-  return <AttachmentOrderList
+  return <><AttachmentOrderList
     items={row.files} order={row.attachment_order || []}
     itemKey={(file) => String(file.id)} itemName={(file) => file.filename}
     endpoint={`pre-orders/${row.id}/attachment-order/`} canReorder={canReorder} onBusyChange={onBusyChange}
@@ -31,5 +31,7 @@ export default function PreOrderDocuments({ row, userId, onChanged, onBusyChange
       url={file.url} createdAt={file.created_at} initiallyOpen={index === 0}
       onDelete={canDelete ? async () => onChanged(await removePreOrderFile(row.id, file.id)) : undefined}
       onDeleteBusyChange={onBusyChange} />}
-  />;
+  />{row.payment?.movements?.filter(payment => payment.receipt_url).map(payment => <OrderDocumentItem key={`payment-${payment.id}`}
+    name={`Constancia de pago · ${payment.amount}${payment.reversed_at ? ' · Revertido' : ''}`} type="Constancia bancaria"
+    url={payment.receipt_url} createdAt={payment.created_at} initiallyOpen={false} />)}</>;
 }

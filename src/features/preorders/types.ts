@@ -20,6 +20,10 @@ export interface PreOrder extends PreOrderDraft {
 }
 export interface PreOrderPayment {
   is_paid: boolean; paid_at?: string | null; paid_by?: number | null; paid_by_name?: string; paid_amount: string;
+  status?: 'paid' | 'advance' | 'unpaid'; remaining_amount?: string; pending_invoice?: boolean;
+  financial_status?: string; credit_applied_amount?: string; preorder_paid_amount?: string; managed_in_expedient?: boolean; expedient_id?: number;
+  movements?: { id: number; amount: string; created_at: string; created_by_name: string; receipt_url: string;
+    notes: string; reversed_at: string | null; reversal_reason: string }[];
 }
 export const stateLabels: Record<PreOrder['status'], string> = {
   DRAFT: "Borrador · por completar",
