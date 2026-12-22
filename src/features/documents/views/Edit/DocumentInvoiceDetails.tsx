@@ -44,6 +44,7 @@ const DocumentInvoiceDetails: React.FC<DocumentInvoiceDetailsProps> = ({
   const { t, i18n } = useTranslation();
   const numberLocale = getNumberLocale(i18n.language);
   const [applyAll, setApplyAll] = useState({ costCenter1: false, costCenter2: false });
+  const [applyAllAccounts, setApplyAllAccounts] = useState(false);
   const [vehicles, setVehicles] = useState<VehicleCostCenters[]>([]);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
   const [vehicleError, setVehicleError] = useState("");
@@ -132,7 +133,12 @@ const DocumentInvoiceDetails: React.FC<DocumentInvoiceDetailsProps> = ({
               <thead className="table-light">
                 <tr>
                   <th className="text-center">{t("Unit")}</th>
-                  <th>Cuenta contable</th><th className="text-center document-edit-description-column">{t("Description")}</th>
+                  <th><Label className="d-flex align-items-center gap-2 mb-0"><span>Cuenta contable</span>
+                    <Input type="checkbox" className="m-0" checked={applyAllAccounts} disabled={disabled || !details.length}
+                      aria-label="Aplicar cuenta contable a todos los ítems" onChange={event => {
+                        const checked = event.target.checked; setApplyAllAccounts(checked);
+                        if (checked) onDetailsChange(rows => rows.map(row => ({ ...row, accounting_code: details[0]?.accounting_code || '' })));
+                      }} /></Label></th><th className="text-center document-edit-description-column">{t("Description")}</th>
                   <th className="text-center">{t("Plate")}</th>
                   <th className="text-center">{t("Quantity")}</th>
                   {costColumns.map((field, index) => (
@@ -165,8 +171,8 @@ const DocumentInvoiceDetails: React.FC<DocumentInvoiceDetailsProps> = ({
                           {detail.unit_measure_description}
                         </td>
                         <td><AccountingAccountSelect value={detail.accounting_code || ""} suggestions={detail.accounting_suggestions}
-                          label={`Cuenta contable, ítem ${rowIndex + 1}`} disabled={disabled} onChange={(accounting_code) =>
-                            onDetailsChange((rows) => rows.map((row, index) => index === rowIndex ? { ...row, accounting_code } : row))} /></td>
+                          label={`Cuenta contable, ítem ${rowIndex + 1}`} disabled={disabled || (applyAllAccounts && rowIndex > 0)} onChange={(accounting_code) =>
+                            onDetailsChange((rows) => rows.map((row, index) => applyAllAccounts || index === rowIndex ? { ...row, accounting_code } : row))} /></td>
                         <td>{detail.description}</td>
                         <td className="text-center">
                           <Input type="text" value={detail.extracted_plate ?? ""}
