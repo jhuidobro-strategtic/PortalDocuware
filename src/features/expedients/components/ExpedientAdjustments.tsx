@@ -16,7 +16,7 @@ interface Adjustment {
   junior_name: string; senior_name: string; next_level: string; can_approve: boolean;
   events: { action: string; actor: string; comment: string; created_at: string }[];
 }
-interface Note { id: number; kind: string; reference: string; currency: string; amount: string; date: string; }
+interface Note { available?: boolean; unavailable_reason?: string; id: number; kind: string; reference: string; currency: string; amount: string; date: string; }
 interface Props { expedientId?: number; invoiceReference?: string; closed?: boolean; onChanged?: () => void; onBusyChange?: (busy: boolean) => void; }
 const statuses: Record<string, string> = { PENDING: "Pendiente de firmas", JR_SIGNED: "Firmado Junior · pendiente Senior", APPROVED: "Aprobado", REJECTED: "Rechazado", CREATED: "Registrado" };
 const money = (value: string) => Number(value).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,7 +53,7 @@ export default function ExpedientAdjustments({ expedientId, invoiceReference = "
     const controller = new AbortController(); setNotesLoading(true); setSelected(""); setNotes([]);
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(buildApiUrl(`expedientes/${expedientId}/adjustments/available-notes/?${new URLSearchParams({ kind, search })}`), { signal: controller.signal });
+        const response = await fetch(buildApiUrl(`expedientes/${expedientId}/adjustments/available-notes/?${new URLSearchParams({ kind, search, include_unavailable: "1" })}`), { signal: controller.signal });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(getApiErrorMessage(result, "No fue posible cargar las notas."));
         if (!controller.signal.aborted) { setNotes(result.data); setError(""); }
@@ -101,7 +101,7 @@ export default function ExpedientAdjustments({ expedientId, invoiceReference = "
     {linking && <div className="border rounded p-3 mt-3">
       <h6>Seleccionar nota registrada</h6><p className="text-muted">Mismo proveedor y moneda. Verifique en el PDF que la nota afecta a la factura {invoiceReference}. Se anexará al expediente y quedará pendiente de firmas.</p>
       <div className="row g-2"><div className="col-md-4"><Label htmlFor="adjustment-kind">Tipo</Label><Input id="adjustment-kind" type="select" value={kind} disabled={busy} onChange={event => setKind(event.target.value)}><option value="">NC y ND</option><option value="NC">Nota de crédito</option><option value="ND">Nota de débito</option></Input></div><div className="col-md-8"><Label htmlFor="adjustment-search">Buscar serie o número</Label><Input id="adjustment-search" value={search} disabled={busy} onChange={event => setSearch(event.target.value)} /></div></div>
-      {notesLoading ? <p className="mt-3"><Spinner tag="span" size="sm" /> Buscando…</p> : <div className="table-responsive mt-3"><Table><thead><tr><th>Vincular</th><th>Nota</th><th>Fecha</th><th>Importe</th></tr></thead><tbody>{!notes.length && <tr><td colSpan={4}>No hay notas disponibles para estos filtros.</td></tr>}{notes.map(note => <tr key={note.id}><td><Input type="radio" name="adjustment-note" aria-label={`Seleccionar ${note.reference}`} disabled={busy} checked={selected === String(note.id)} onChange={() => setSelected(String(note.id))} /></td><td>{note.kind} · {note.reference}</td><td>{note.date}</td><td>{note.currency} {money(note.amount)}</td></tr>)}</tbody></Table></div>}
+      {notesLoading ? <p className="mt-3"><Spinner tag="span" size="sm" /> Buscando…</p> : <div className="table-responsive mt-3"><Table><thead><tr><th>Vincular</th><th>Nota</th><th>Fecha</th><th>Importe</th></tr></thead><tbody>{!notes.length && <tr><td colSpan={4}>No hay notas disponibles para estos filtros.</td></tr>}{notes.map(note => <tr key={note.id}><td><Input type="radio" name="adjustment-note" aria-label={`Seleccionar ${note.reference}`} disabled={busy || note.available === false} checked={selected === String(note.id)} onChange={() => setSelected(String(note.id))} /></td><td>{note.kind} · {note.reference}{note.unavailable_reason && <small className="d-block text-warning">{note.unavailable_reason}</small>}</td><td>{note.date}</td><td>{note.currency} {money(note.amount)}</td></tr>)}</tbody></Table></div>}
       <Label htmlFor="adjustment-reason">Motivo del ajuste</Label><Input id="adjustment-reason" type="textarea" maxLength={2000} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} />
       <Label check className="d-block mt-3"><Input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} /> Confirmo que la nota seleccionada corresponde a la factura {invoiceReference}.</Label>
       <div className="d-flex flex-wrap gap-2 mt-3"><Button color="primary" disabled={busy || notesLoading || !selected || !reason.trim() || !confirmed} onClick={() => void mutate(`expedientes/${expedientId}/adjustments/`, { note_id: Number(selected), reason, invoice_reference: invoiceReference })}>{busy ? "Guardando…" : "Anexar y enviar a aprobación"}</Button><Button color="light" disabled={busy} onClick={() => setLinking(false)}>Cancelar</Button></div>
