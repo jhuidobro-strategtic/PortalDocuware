@@ -106,19 +106,21 @@ const loadLogoDataUrl = async () => {
   return logoDataUrlPromise;
 };
 
-const safeValue = (value: unknown, fallback = "-") => {
+const safeValue = (value: unknown) => {
   const normalizedValue = String(value ?? "").trim();
-  return normalizedValue || fallback;
+  return normalizedValue === "-" ? "" : normalizedValue;
 };
 
-const safeUppercaseValue = (value: unknown, fallback = "-") =>
-  safeValue(value, fallback).toLocaleUpperCase("es-PE");
+const safeUppercaseValue = (value: unknown) =>
+  safeValue(value).toLocaleUpperCase("es-PE");
 
-const formatAmount = (value: number | string, numberLocale: string) =>
-  Number(value || 0).toLocaleString(numberLocale, {
+const formatAmount = (value: number | string, numberLocale: string) => {
+  if (!safeValue(value)) return "";
+  return Number(value).toLocaleString(numberLocale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+};
 
 const parseAmountNumber = (value: unknown) => {
   const parsedValue = Number.parseFloat(String(value ?? "").trim());
@@ -186,11 +188,7 @@ const getBankAccountLabel = (
   bank?: PurchaseOrderPdfBankInfo | null,
   accountNo?: string
 ) => {
-  const bankLabel = String(bank?.descripcion ?? "").trim();
-  const accountLabel = String(accountNo ?? "").trim();
-  const value = [bankLabel, accountLabel].filter(Boolean).join(" - ");
-
-  return value || "-";
+  return [safeValue(bank?.descripcion), safeValue(accountNo)].filter(Boolean).join(" - ");
 };
 
 
@@ -278,9 +276,8 @@ const getPurchaseOrderTitle = (orderType?: string | null) => {
 const buildPurchaseOrderPdfFileName = (
   purchaseOrder: Pick<PurchaseOrderPdfOrder, "orderNo" | "purchaseOrderID" | "tipoorden">
 ) =>
-  `${getPurchaseOrderFilePrefix(purchaseOrder.tipoorden)}_${safeValue(
-    purchaseOrder.orderNo,
-    String(purchaseOrder.purchaseOrderID)
+  `${getPurchaseOrderFilePrefix(purchaseOrder.tipoorden)}_${(
+    safeValue(purchaseOrder.orderNo) || String(purchaseOrder.purchaseOrderID)
   ).replace(/[\\/:*?"<>|]/g, "_")}.pdf`;
 
 export const generatePurchaseOrderPdf = async ({
@@ -322,7 +319,7 @@ export const generatePurchaseOrderPdf = async ({
           (!approval.purchaseOrderID ||
             approval.purchaseOrderID === purchaseOrder.purchaseOrderID) &&
           approval.approvalLevel === level &&
-          moment(approval.signedAt).isValid()
+          Boolean(approval.signedAt) && moment(approval.signedAt).isValid()
       )
       .sort(
         (left, right) =>
@@ -374,10 +371,10 @@ export const generatePurchaseOrderPdf = async ({
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const logoDataUrl = await loadLogoDataUrl();
-  const documentDate = moment(purchaseOrder.createAt);
+  const documentDate = moment(purchaseOrder.createAt || null);
   const formattedDate = documentDate.isValid()
     ? documentDate.format("DD/MM/YYYY")
-    : "-";
+    : "";
 
   const detailsTotal = purchaseOrder.details.reduce(
     (sum, detail) => sum + Number(detail.total || 0),
@@ -430,7 +427,7 @@ export const generatePurchaseOrderPdf = async ({
   doc.text("FECHA", pageWidth - 49, 19, { align: "center" });
   doc.setFont("helvetica", "normal");
   doc.text(
-    safeValue(purchaseOrder.orderNo, String(purchaseOrder.purchaseOrderID)),
+    safeValue(purchaseOrder.orderNo),
     pageWidth - 18,
     11,
     {
@@ -447,11 +444,11 @@ export const generatePurchaseOrderPdf = async ({
   const leftFieldRows: FieldGroupRow[] = [
     {
       label: "RUC",
-      value: safeValue(supplier?.supplierno, relatedDocument?.suppliernumber),
+      value: safeValue(supplier?.supplierno) || safeValue(relatedDocument?.suppliernumber),
     },
     {
       label: "RAZÓN SOCIAL",
-      value: safeValue(supplier?.suppliername, relatedDocument?.suppliername),
+      value: safeValue(supplier?.suppliername) || safeValue(relatedDocument?.suppliername),
     },
     {
       label: "DIRECCIÓN",
@@ -510,7 +507,7 @@ export const generatePurchaseOrderPdf = async ({
     },
     {
       label: "COTIZACIÓN / PROF.",
-      value: "-",
+      value: "",
     },
     {
       label: "ALMACÉN",
@@ -565,10 +562,10 @@ export const generatePurchaseOrderPdf = async ({
     return [
       String(index + 1),
       safeValue(detail.descriptionItem),
-      "-",
+      "",
       safeValue(costCenters[index]?.costCenter1),
       safeValue(costCenters[index]?.costCenter2),
-      "-",
+      "",
       "Unidad",
       formatAmount(detail.quantity, numberLocale),
       formatAmount(detail.unitPrice, numberLocale),
@@ -843,19 +840,16 @@ export const generatePurchaseOrderPdf = async ({
       title: "SOLICITANTE",
       name: resolvedSolicitanteName,
       signedAt: purchaseOrder.createAt,
-      fallbackName: "-",
     },
     {
       title: "FIRMANTE JR",
-      name: jrApproval ? resolvedJuniorSignerName : "-",
+      name: jrApproval ? resolvedJuniorSignerName : "",
       signedAt: jrSignedAt,
-      fallbackName: "-",
     },
     {
       title: "FIRMANTE SENIOR",
-      name: isApproved ? resolvedSeniorSignerName : "-",
+      name: isApproved ? resolvedSeniorSignerName : "",
       signedAt: isApproved ? seniorSignedAt : null,
-      fallbackName: "-",
     },
   ];
 
@@ -866,10 +860,7 @@ export const generatePurchaseOrderPdf = async ({
   doc.setFontSize(7.5);
   signers.forEach((signer, index) => {
     const colX = signatureStartX + signatureColumnWidth * index + 2;
-    const displayName = safeUppercaseValue(
-      signer.name,
-      signer.fallbackName
-    );
+    const displayName = safeUppercaseValue(signer.name);
     const wrappedName = doc.splitTextToSize(
       displayName,
       signatureColumnWidth - 4
@@ -887,16 +878,10 @@ export const generatePurchaseOrderPdf = async ({
   signers.forEach((signer, index) => {
     const colX = signatureStartX + signatureColumnWidth * index + 2;
     if (index === 0) {
-      const requesterDate = moment(signer.signedAt);
-      doc.text(
-        requesterDate.isValid() ? requesterDate.format("DD/MM/YYYY") : "-",
-        colX,
-        logTop + 5
-      );
+      doc.text(formattedDate, colX, logTop + 5);
       return;
     }
     if (!signer.signedAt) {
-      doc.text("-", colX, logTop + 5);
       return;
     }
     const date = new Date(signer.signedAt);
@@ -908,7 +893,7 @@ export const generatePurchaseOrderPdf = async ({
         }).format(date)
       : moment(signer.signedAt).isValid()
         ? moment(signer.signedAt).format("DD/MM/YYYY HH:mm:ss")
-        : "-";
+        : "";
     doc.text(label, colX, logTop + 5);
   });
   doc.setFontSize(signatureFontSize);
